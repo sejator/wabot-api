@@ -4,7 +4,7 @@ import {
   OnGatewayConnection,
   OnGatewayDisconnect,
 } from '@nestjs/websockets';
-import { Server, WebSocket } from 'ws';
+import type { Server, WebSocket } from 'ws';
 import { wabot, WABOT_EVENTS } from 'src/common/events/wabot.events';
 import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
 import {

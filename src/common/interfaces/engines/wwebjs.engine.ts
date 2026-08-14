@@ -11,7 +11,8 @@ import {
 import { WebhookService } from 'src/modules/webhook/webhook.service';
 import type Redlock from 'redlock';
 import { REDLOCK } from 'src/modules/redis/redis.module';
-import { Client, LocalAuth, Message, MessageAck } from 'whatsapp-web.js';
+import type { Client, Message, MessageAck } from 'whatsapp-web.js';
+import WWebJS from 'whatsapp-web.js';
 import QRCode from 'qrcode';
 import {
   delay,
@@ -314,11 +315,11 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
     const sessionName = session.name;
     const versionInfo = await getAppVersion();
 
-    const client = new Client({
+    const client = new WWebJS.Client({
       authTimeoutMs: this.qrTimeout,
       qrMaxRetries: this.maxQrRetry,
       deviceName: `SendNotif v${versionInfo}`,
-      authStrategy: new LocalAuth({
+      authStrategy: new WWebJS.LocalAuth({
         clientId: sessionId,
         dataPath: process.env.WWEBJS_SESSION_PATH || './.wabot_auth',
       }),

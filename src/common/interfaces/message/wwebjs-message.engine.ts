@@ -16,12 +16,13 @@ import { Message } from 'generated/prisma';
 import mime from 'mime';
 import { ConnectorRegistry } from '../engines/connector-registry.service';
 import { WWebJSConnector } from 'src/common/types/session.type';
-import { MessageMedia } from 'whatsapp-web.js';
 import axios from 'axios';
 import { MessagePayload } from 'src/common/types/wabot-event.types';
 import { WebhookService } from 'src/modules/webhook/webhook.service';
 import { formatPhoneToJid } from 'src/common/utils/baileys.util';
 import type { Client as WWebJSClient } from 'whatsapp-web.js';
+import WWebJS from 'whatsapp-web.js';
+const { MessageMedia } = WWebJS;
 
 @Injectable()
 export class WWebJSMessageEngine extends AbstractMessageEngine {

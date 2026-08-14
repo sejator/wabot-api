@@ -1,4 +1,5 @@
-import { MessageAck } from 'whatsapp-web.js';
+import type { MessageAck } from 'whatsapp-web.js';
+import WWebJS from 'whatsapp-web.js';
 
 export type statusMessageWwebjs =
   | 'pending'
@@ -11,14 +12,14 @@ export function mapWwebjsStatusMessage(
   status: MessageAck,
 ): statusMessageWwebjs {
   switch (status) {
-    case MessageAck.ACK_PENDING:
+    case WWebJS.MessageAck.ACK_PENDING:
       return 'pending';
-    case MessageAck.ACK_SERVER:
+    case WWebJS.MessageAck.ACK_SERVER:
       return 'sent';
-    case MessageAck.ACK_DEVICE:
+    case WWebJS.MessageAck.ACK_DEVICE:
       return 'delivered';
-    case MessageAck.ACK_READ:
-    case MessageAck.ACK_PLAYED:
+    case WWebJS.MessageAck.ACK_READ:
+    case WWebJS.MessageAck.ACK_PLAYED:
       return 'read';
     default:
       return 'failed';
