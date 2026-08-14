@@ -36,7 +36,7 @@ type WppStatusFind =
   | SocketState
   | 'autocloseCalled'
   | 'browserClose'
-  | 'desconnectedMobile'
+  | 'disconnectedMobile'
   | 'inChat'
   | 'isLogged'
   | 'notLogged'
@@ -95,7 +95,7 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
     }
 
     if (
-      ['desconnectedMobile', 'serverClose'].includes(state) &&
+      ['disconnectedMobile', 'serverClose'].includes(state) &&
       session.connected
     ) {
       this.connectorRegistry.unregister(session.id);
