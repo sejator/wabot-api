@@ -5,6 +5,8 @@ import { WebhookQueueItem, WebhookQueueService } from './webhook-queue.service';
 import * as crypto from 'crypto';
 import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
 import { AxiosError } from 'axios';
+import { PrismaService } from 'src/prisma/prisma.service';
+import { Prisma } from 'generated/prisma';
 
 @Injectable()
 export class WebhookWorkerService implements OnModuleInit {
@@ -13,6 +15,7 @@ export class WebhookWorkerService implements OnModuleInit {
   constructor(
     private readonly http: HttpService,
     private readonly queue: WebhookQueueService,
+    private readonly prisma: PrismaService,
   ) {}
 
   onModuleInit() {
@@ -80,10 +83,34 @@ export class WebhookWorkerService implements OnModuleInit {
         this.logger.error(
           `[${isAdmin ? 'ADMIN' : 'DEVICE'}] Webhook ${event} -> ${url} gagal setelah 3x percobaan`,
         );
+        await this.deadLetter(item, err.response?.status || err.message);
         return;
       }
 
       await this.requeueWithDelay(item);
+    }
+  }
+
+  /** Simpan webhook yang gagal permanen (setelah max retry) untuk investigasi/retry manual */
+  private async deadLetter(
+    item: WebhookQueueItem,
+    error: string | number | undefined,
+  ): Promise<void> {
+    try {
+      await this.prisma.failedWebhook.create({
+        data: {
+          url: item.url,
+          event: item.event,
+          payload: item.payload as unknown as Prisma.InputJsonValue,
+          is_admin: item.isAdmin,
+          retry_count: item.retryCount ?? 0,
+          error: error ? String(error) : null,
+        },
+      });
+    } catch (err) {
+      this.logger.error(
+        `Gagal menyimpan dead-letter webhook: ${(err as Error).message}`,
+      );
     }
   }
 

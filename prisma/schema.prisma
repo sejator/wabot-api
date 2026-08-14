@@ -76,3 +76,17 @@ model AuthKey {
   @@index([session_id, category, key_id])
   @@map("auth_keys")
 }
+
+model FailedWebhook {
+  id          String   @id @default(uuid())
+  url         String
+  event       String
+  payload     Json
+  is_admin    Boolean  @default(false)
+  retry_count Int      @default(0)
+  error       String?  @db.Text
+  created_at  DateTime @default(now())
+
+  @@index([created_at])
+  @@map("failed_webhooks")
+}

@@ -4,9 +4,11 @@ import { WebhookService } from './webhook.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { WebhookQueueService } from './webhook-queue.service';
 import { WebhookWorkerService } from './webhook-worker.service';
+import { WebhookController } from './webhook.controller';
 
 @Module({
   imports: [HttpModule],
+  controllers: [WebhookController],
   providers: [
     WebhookService,
     PrismaService,

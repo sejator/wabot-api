@@ -24,6 +24,15 @@ export class WebhookService {
     private readonly queue: WebhookQueueService,
   ) {}
 
+  /** Daftar webhook yang gagal permanen (dead-letter) untuk investigasi */
+  async listFailedWebhooks(limit = 50, offset = 0) {
+    return this.prisma.failedWebhook.findMany({
+      orderBy: { created_at: 'desc' },
+      take: Math.min(limit, 200),
+      skip: offset,
+    });
+  }
+
   /**
    * Kirim webhook status pesan (sent, delivered, failed)
    * @param event Jenis event (message_update)
