@@ -9,6 +9,7 @@ import type {
 import type { Prisma } from 'generated/prisma';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { Mutex } from 'async-mutex';
+import { encryptForStorage, decryptFromStorage } from './crypto.util';
 
 /**
  * Refactored Baileys auth state helper using PrismaClient typed.
@@ -56,8 +57,9 @@ export const useBaileysAuthState = async (
       return initAuthCreds();
     }
 
+    const decrypted = decryptFromStorage(row.auth_state);
     const normalized = JSON.parse(
-      JSON.stringify(row.auth_state),
+      JSON.stringify(decrypted),
       BufferJSON.reviver,
     ) as { creds?: AuthenticationCreds } | null;
 
@@ -77,7 +79,7 @@ export const useBaileysAuthState = async (
       const category = r.category as keyof SignalDataTypeMap;
       if (!keys[category]) keys[category] = {};
       const revived = JSON.parse(
-        JSON.stringify(r.value),
+        JSON.stringify(decryptFromStorage(r.value)),
         BufferJSON.reviver,
       ) as unknown;
       // Khusus untuk app-state-sync-key kita coba restore ke proto.Message jika memungkinkan
@@ -102,9 +104,10 @@ export const useBaileysAuthState = async (
   // Simpan hanya bagian creds ke kolom sessions.auth_state.
   // Menggunakan Redlock (distributed lock) jika tersedia; jika tidak gunakan mutex lokal.
   const persistCredsToDb = async (creds: AuthenticationCreds) => {
-    const serializable = JSON.parse(
+    const plain: unknown = JSON.parse(
       JSON.stringify({ creds }, BufferJSON.replacer),
-    ) as unknown as Prisma.InputJsonValue;
+    );
+    const serializable = encryptForStorage(plain) as Prisma.InputJsonValue;
 
     if (!redlock) {
       const m = getSessionMutex(session_id);
@@ -222,8 +225,11 @@ export const useBaileysAuthState = async (
             }
           }
 
-          const jsonValue = JSON.parse(
+          const plainValue: unknown = JSON.parse(
             JSON.stringify(storeValue, BufferJSON.replacer),
+          );
+          const jsonValue = encryptForStorage(
+            plainValue,
           ) as Prisma.InputJsonValue;
 
           // Gunakan upsert berkat adanya unique(session_id, category, key_id)
