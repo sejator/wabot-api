@@ -7,6 +7,8 @@ import {
   CreateDocumentMessageDto,
   CheckNumberDto,
   MarkAsReadDto,
+  CreateLocationMessageDto,
+  CreateContactMessageDto,
 } from './dto';
 import { BaileysMessageEngine } from 'src/common/interfaces/message/baileys-message.engine';
 import { removeHtmlEntities } from 'src/common/utils/general.util';
@@ -122,6 +124,53 @@ export class MessagesService {
       });
     } catch (error: unknown) {
       return this.handleError(error, dto.session_id, 'document');
+    }
+  }
+
+  async sendLocation(dto: CreateLocationMessageDto) {
+    try {
+      const connector = this.getConnectorOrThrow(dto.session_id);
+
+      return this.executeWithEngine(connector, dto, {
+        baileys: async (d) => {
+          const msg = await this.baileysMessage.sendLocation(d);
+          return this.baileysMessage.getSanitizedMessage(msg);
+        },
+        wwebjs: async (d) => {
+          const msg = await this.wwebjsMessage.sendLocation(d);
+          return this.wwebjsMessage.getSanitizedMessage(msg);
+        },
+        wppconnect: async (d) => {
+          const msg = await this.wppconnectMessage.sendLocation(d);
+          return this.wppconnectMessage.getSanitizedMessage(msg);
+        },
+      });
+    } catch (error: unknown) {
+      return this.handleError(error, dto.session_id, 'location');
+    }
+  }
+
+  async sendContact(dto: CreateContactMessageDto) {
+    try {
+      const connector = this.getConnectorOrThrow(dto.session_id);
+      dto.contactName = removeHtmlEntities(dto.contactName);
+
+      return this.executeWithEngine(connector, dto, {
+        baileys: async (d) => {
+          const msg = await this.baileysMessage.sendContact(d);
+          return this.baileysMessage.getSanitizedMessage(msg);
+        },
+        wwebjs: async (d) => {
+          const msg = await this.wwebjsMessage.sendContact(d);
+          return this.wwebjsMessage.getSanitizedMessage(msg);
+        },
+        wppconnect: async (d) => {
+          const msg = await this.wppconnectMessage.sendContact(d);
+          return this.wppconnectMessage.getSanitizedMessage(msg);
+        },
+      });
+    } catch (error: unknown) {
+      return this.handleError(error, dto.session_id, 'contact');
     }
   }
 

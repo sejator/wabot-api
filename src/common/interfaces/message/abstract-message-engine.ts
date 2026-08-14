@@ -19,6 +19,8 @@ export abstract class AbstractMessageEngine {
   abstract sendImage(dto: any): Promise<Message>;
   abstract sendVideo(dto: any): Promise<Message>;
   abstract sendDocument(dto: any): Promise<Message>;
+  abstract sendLocation(dto: any): Promise<Message>;
+  abstract sendContact(dto: any): Promise<Message>;
 
   /**
    * Tandai chat/pesan sebagai sudah dibaca (read receipt).

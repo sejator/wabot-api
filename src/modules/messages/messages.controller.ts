@@ -8,6 +8,8 @@ import {
   CreateDocumentMessageDto,
   CheckNumberDto,
   MarkAsReadDto,
+  CreateLocationMessageDto,
+  CreateContactMessageDto,
 } from './dto';
 
 @Controller('send')
@@ -37,6 +39,16 @@ export class MessagesController {
   @Post('document')
   async sendDocument(@Body() dto: CreateDocumentMessageDto) {
     return this.message.sendDocument(dto);
+  }
+
+  @Post('location')
+  async sendLocation(@Body() dto: CreateLocationMessageDto) {
+    return this.message.sendLocation(dto);
+  }
+
+  @Post('contact')
+  async sendContact(@Body() dto: CreateContactMessageDto) {
+    return this.message.sendContact(dto);
   }
 
   @Post('check-number')

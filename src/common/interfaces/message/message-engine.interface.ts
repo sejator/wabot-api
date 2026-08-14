@@ -5,6 +5,8 @@ import {
   CreateImageMessageDto,
   CreateVideoMessageDto,
   CreateDocumentMessageDto,
+  CreateLocationMessageDto,
+  CreateContactMessageDto,
 } from 'src/modules/messages/dto';
 
 export interface IMessageEngine {
@@ -27,6 +29,16 @@ export interface IMessageEngine {
    * Mengirim dokumen.
    */
   sendDocument(dto: CreateDocumentMessageDto): Promise<Message>;
+
+  /**
+   * Mengirim lokasi.
+   */
+  sendLocation(dto: CreateLocationMessageDto): Promise<Message>;
+
+  /**
+   * Mengirim kartu kontak (vCard).
+   */
+  sendContact(dto: CreateContactMessageDto): Promise<Message>;
 
   /**
    * Memverifikasi nomor WhatsApp atau group JID.

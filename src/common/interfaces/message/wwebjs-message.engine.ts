@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { AbstractMessageEngine } from './abstract-message-engine';
 import { PrismaService } from 'src/prisma/prisma.service';
 import {
+  buildVCard,
   delay,
   formatDateTime,
   stringifyError,
@@ -11,6 +12,8 @@ import {
   CreateImageMessageDto,
   CreateMessageDto,
   CreateVideoMessageDto,
+  CreateLocationMessageDto,
+  CreateContactMessageDto,
 } from 'src/modules/messages/dto';
 import { Message } from 'generated/prisma';
 import mime from 'mime';
@@ -578,6 +581,227 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         status: 'failed',
         to: message.to,
         content_type: 'document',
+        direction: 'outgoing',
+        error_message: errorMsg,
+        created_at: formatDateTime(message.created_at),
+        updated_at: formatDateTime(message.updated_at),
+      };
+
+      this.webhook
+        .statusMessage('message.updated', connector?.sessionAttributes, payload)
+        .catch(() => {});
+    }
+  }
+
+  /**
+   * Mengirim lokasi.
+   * @param dto Data pesan
+   * @returns Pesan yang berhasil dikirim
+   */
+  async sendLocation(dto: CreateLocationMessageDto) {
+    const { connector, jid } = await this.verifyJid(
+      dto.session_id,
+      dto.phone,
+      dto.isGroup,
+    );
+    if (!connector) throw new NotFoundException('Session not connected');
+    if (!jid)
+      throw new NotFoundException(
+        `Nomor tidak terdaftar di WhatsApp : ${dto.phone}`,
+      );
+
+    const message = await this.prisma.message.create({
+      data: {
+        session_id: dto.session_id,
+        to: jid.replace(/@.*/, ''),
+        body: dto.name ?? '',
+        direction: 'outgoing',
+        status: 'pending',
+        content_type: 'location',
+      },
+    });
+
+    this.sendLocationAsync(dto, message.id, jid, connector).catch(() => {});
+    return message;
+  }
+
+  private async sendLocationAsync(
+    dto: CreateLocationMessageDto,
+    messageId: string,
+    jid: string,
+    connector: WWebJSConnector,
+  ): Promise<void> {
+    const { sessionAttributes, wabot: client } = connector;
+    const messageDelay = (sessionAttributes?.message_delay ?? 0) * 1000;
+
+    try {
+      if (messageDelay > 0) await delay(messageDelay);
+
+      await this.sendTyping(client, jid, 'text');
+      const location = new WWebJS.Location(dto.latitude, dto.longitude, {
+        name: dto.name,
+        address: dto.address,
+      });
+      const sent = await client.sendMessage(jid, location);
+
+      const message = await this.prisma.message.update({
+        where: { id: messageId },
+        data: {
+          message_id: sent.id.id,
+          remote_id: sent.id._serialized,
+          content_type: 'location',
+          status: 'sent',
+        },
+      });
+
+      const payload: MessagePayload = {
+        id: message.id,
+        session_id: connector.sessionId,
+        name: connector.sessionName,
+        engine: connector.engine || 'wwebjs',
+        status: 'sent',
+        to: message.to,
+        content_type: 'location',
+        direction: 'outgoing',
+        created_at: formatDateTime(message.created_at),
+        updated_at: formatDateTime(message.updated_at),
+        is_webhook_success: true,
+      };
+
+      this.webhook
+        .statusMessage('message.updated', connector?.sessionAttributes, payload)
+        .catch(() => {});
+    } catch (error) {
+      const errorMsg = stringifyError(error);
+      this.logger.error(`Gagal kirim lokasi: ${errorMsg}`);
+
+      const message = await this.prisma.message.update({
+        where: { id: messageId },
+        data: { status: 'failed', error_message: errorMsg },
+        include: { session: true },
+      });
+
+      const session = message.session;
+      if (!session) return;
+
+      const payload: MessagePayload = {
+        id: message.id,
+        session_id: session.id,
+        name: session.name,
+        engine: session.engine || 'wwebjs',
+        status: 'failed',
+        to: message.to,
+        content_type: 'location',
+        direction: 'outgoing',
+        error_message: errorMsg,
+        created_at: formatDateTime(message.created_at),
+        updated_at: formatDateTime(message.updated_at),
+      };
+
+      this.webhook
+        .statusMessage('message.updated', connector?.sessionAttributes, payload)
+        .catch(() => {});
+    }
+  }
+
+  /**
+   * Mengirim kartu kontak (vCard).
+   * @param dto Data pesan
+   * @returns Pesan yang berhasil dikirim
+   */
+  async sendContact(dto: CreateContactMessageDto) {
+    const { connector, jid } = await this.verifyJid(
+      dto.session_id,
+      dto.phone,
+      dto.isGroup,
+    );
+    if (!connector) throw new NotFoundException('Session not connected');
+    if (!jid)
+      throw new NotFoundException(
+        `Nomor tidak terdaftar di WhatsApp : ${dto.phone}`,
+      );
+
+    const message = await this.prisma.message.create({
+      data: {
+        session_id: dto.session_id,
+        to: jid.replace(/@.*/, ''),
+        body: dto.contactName,
+        direction: 'outgoing',
+        status: 'pending',
+        content_type: 'contact',
+      },
+    });
+
+    this.sendContactAsync(dto, message.id, jid, connector).catch(() => {});
+    return message;
+  }
+
+  private async sendContactAsync(
+    dto: CreateContactMessageDto,
+    messageId: string,
+    jid: string,
+    connector: WWebJSConnector,
+  ): Promise<void> {
+    const { sessionAttributes, wabot: client } = connector;
+    const messageDelay = (sessionAttributes?.message_delay ?? 0) * 1000;
+
+    try {
+      if (messageDelay > 0) await delay(messageDelay);
+
+      await this.sendTyping(client, jid, 'text');
+      const vcard = buildVCard(dto.contactName, dto.contactPhone);
+      const sent = await client.sendMessage(jid, vcard, {
+        parseVCards: true,
+      });
+
+      const message = await this.prisma.message.update({
+        where: { id: messageId },
+        data: {
+          message_id: sent.id.id,
+          remote_id: sent.id._serialized,
+          content_type: 'contact',
+          status: 'sent',
+        },
+      });
+
+      const payload: MessagePayload = {
+        id: message.id,
+        session_id: connector.sessionId,
+        name: connector.sessionName,
+        engine: connector.engine || 'wwebjs',
+        status: 'sent',
+        to: message.to,
+        content_type: 'contact',
+        direction: 'outgoing',
+        created_at: formatDateTime(message.created_at),
+        updated_at: formatDateTime(message.updated_at),
+        is_webhook_success: true,
+      };
+
+      this.webhook
+        .statusMessage('message.updated', connector?.sessionAttributes, payload)
+        .catch(() => {});
+    } catch (error) {
+      const errorMsg = stringifyError(error);
+      this.logger.error(`Gagal kirim kontak: ${errorMsg}`);
+
+      const message = await this.prisma.message.update({
+        where: { id: messageId },
+        data: { status: 'failed', error_message: errorMsg },
+        include: { session: true },
+      });
+
+      const session = message.session;
+      if (!session) return;
+
+      const payload: MessagePayload = {
+        id: message.id,
+        session_id: session.id,
+        name: session.name,
+        engine: session.engine || 'wwebjs',
+        status: 'failed',
+        to: message.to,
+        content_type: 'contact',
         direction: 'outgoing',
         error_message: errorMsg,
         created_at: formatDateTime(message.created_at),
