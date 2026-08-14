@@ -34,6 +34,7 @@ export class MessagesService {
   async sendMessage(dto: CreateMessageDto) {
     try {
       const connector = this.getConnectorOrThrow(dto.session_id);
+      await this.sessions.consumeQuota(dto.session_id);
       dto.message = removeHtmlEntities(dto.message);
 
       return this.executeWithEngine(connector, dto, {
@@ -58,6 +59,7 @@ export class MessagesService {
   async sendImage(dto: CreateImageMessageDto) {
     try {
       const connector = this.getConnectorOrThrow(dto.session_id);
+      await this.sessions.consumeQuota(dto.session_id);
       dto.caption = removeHtmlEntities(dto.caption);
 
       return this.executeWithEngine(connector, dto, {
@@ -82,6 +84,7 @@ export class MessagesService {
   async sendVideo(dto: CreateVideoMessageDto) {
     try {
       const connector = this.getConnectorOrThrow(dto.session_id);
+      await this.sessions.consumeQuota(dto.session_id);
       dto.caption = removeHtmlEntities(dto.caption);
 
       return this.executeWithEngine(connector, dto, {
@@ -106,6 +109,7 @@ export class MessagesService {
   async sendDocument(dto: CreateDocumentMessageDto) {
     try {
       const connector = this.getConnectorOrThrow(dto.session_id);
+      await this.sessions.consumeQuota(dto.session_id);
       dto.caption = removeHtmlEntities(dto.caption);
 
       return this.executeWithEngine(connector, dto, {
@@ -130,6 +134,7 @@ export class MessagesService {
   async sendLocation(dto: CreateLocationMessageDto) {
     try {
       const connector = this.getConnectorOrThrow(dto.session_id);
+      await this.sessions.consumeQuota(dto.session_id);
 
       return this.executeWithEngine(connector, dto, {
         baileys: async (d) => {
@@ -153,6 +158,7 @@ export class MessagesService {
   async sendContact(dto: CreateContactMessageDto) {
     try {
       const connector = this.getConnectorOrThrow(dto.session_id);
+      await this.sessions.consumeQuota(dto.session_id);
       dto.contactName = removeHtmlEntities(dto.contactName);
 
       return this.executeWithEngine(connector, dto, {

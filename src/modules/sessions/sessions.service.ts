@@ -1,6 +1,7 @@
 import {
   Injectable,
   BadRequestException,
+  ForbiddenException,
   NotFoundException,
   OnModuleInit,
   InternalServerErrorException,
@@ -10,7 +11,11 @@ import { delay } from 'src/common/utils/general.util';
 import { Prisma } from 'generated/prisma';
 import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
 import { UpdateSessionDto } from './dto/update-session.dto';
-import { Connector, EngineTypes } from 'src/common/types/session.type';
+import {
+  Connector,
+  EngineTypes,
+  SessionAttributes,
+} from 'src/common/types/session.type';
 import { ConnectorRegistry } from 'src/common/interfaces/engines/connector-registry.service';
 import { EngineManager } from 'src/common/interfaces/engines/engine-manager';
 import { CreateSessionDto } from './dto/create-session.dto';
@@ -77,6 +82,40 @@ export class SessionsService implements OnModuleInit {
       engine: session.engine,
       connected: connector ? connector.isConnected() : session.connected,
     };
+  }
+
+  /**
+   * Cek & kurangi kuota kirim pesan session sebelum sebuah pengiriman diproses.
+   * quota null/undefined = unlimited. quota 0 = tidak bisa kirim.
+   * @throws ForbiddenException jika kuota sudah habis
+   */
+  async consumeQuota(session_id: string): Promise<void> {
+    const session = await this.prisma.session.findUnique({
+      where: { id: session_id },
+    });
+    if (!session) throw new NotFoundException('Session not found');
+
+    const attributes = (session.attributes as SessionAttributes) || {};
+    if (attributes.quota === null || attributes.quota === undefined) return;
+
+    if (attributes.quota <= 0) {
+      throw new ForbiddenException('Kuota pengiriman pesan sudah habis');
+    }
+
+    const newAttributes: SessionAttributes = {
+      ...attributes,
+      quota: attributes.quota - 1,
+    };
+
+    await this.prisma.session.update({
+      where: { id: session_id },
+      data: { attributes: newAttributes as unknown as Prisma.InputJsonValue },
+    });
+
+    const connector = this.connectorRegistry.get(session_id);
+    if (connector) {
+      connector.sessionAttributes = newAttributes;
+    }
   }
 
   async find(name: string) {
