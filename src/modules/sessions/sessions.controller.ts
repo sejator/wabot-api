@@ -28,6 +28,11 @@ export class SessionsController {
     return await this.sessions.create(dto);
   }
 
+  @Get(':id/status')
+  async status(@Param('id') id: string) {
+    return await this.sessions.status(id);
+  }
+
   @Post(':id/connect')
   @HttpCode(200)
   async connect(@Param('id') id: string) {

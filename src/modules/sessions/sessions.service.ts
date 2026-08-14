@@ -60,6 +60,25 @@ export class SessionsService implements OnModuleInit {
     });
   }
 
+  /**
+   * Ambil status koneksi terkini tanpa memicu percobaan connect baru.
+   */
+  async status(session_id: string) {
+    const session = await this.prisma.session.findUnique({
+      where: { id: session_id },
+    });
+    if (!session) throw new NotFoundException('Session not found');
+
+    const connector = this.connectorRegistry.get(session_id);
+
+    return {
+      session_id: session.id,
+      name: session.name,
+      engine: session.engine,
+      connected: connector ? connector.isConnected() : session.connected,
+    };
+  }
+
   async find(name: string) {
     const session = await this.prisma.session.findFirst({ where: { name } });
     if (!session) throw new NotFoundException('Session not found');
