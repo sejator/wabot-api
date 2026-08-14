@@ -71,6 +71,28 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
     return { connector, jid: null };
   }
 
+  /**
+   * Tandai chat sebagai sudah dibaca. WWebJS menandai di level chat,
+   * messageId tidak dipakai.
+   */
+  async sendSeen(
+    sessionId: string,
+    phone: string,
+    messageId?: string,
+    isGroup = false,
+  ): Promise<{ success: boolean }> {
+    const { connector, jid } = await this.verifyJid(sessionId, phone, isGroup);
+    if (!connector) throw new NotFoundException('Session not connected');
+    if (!jid)
+      throw new NotFoundException(
+        `Nomor tidak terdaftar di WhatsApp : ${phone}`,
+      );
+
+    const chat = await connector.wabot.getChatById(jid);
+    await chat.sendSeen();
+    return { success: true };
+  }
+
   private async sendTyping(
     wabot: WWebJSClient,
     jid: string,

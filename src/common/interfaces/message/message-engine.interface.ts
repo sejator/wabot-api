@@ -37,6 +37,16 @@ export interface IMessageEngine {
     isGroup?: boolean,
   ): Promise<{ connector: Connector | null; jid: string | null }>;
 
+  /**
+   * Tandai chat/pesan sebagai sudah dibaca (read receipt).
+   */
+  sendSeen(
+    sessionId: string,
+    phone: string,
+    messageId?: string,
+    isGroup?: boolean,
+  ): Promise<{ success: boolean }>;
+
   getConnector(
     sessionId: string,
   ): Promise<{ session: Session; connector: Connector }>;

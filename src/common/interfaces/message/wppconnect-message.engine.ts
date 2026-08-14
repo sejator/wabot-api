@@ -57,6 +57,27 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
     return { connector, jid: check?.numberExists ? formatJid : null };
   }
 
+  /**
+   * Tandai chat sebagai sudah dibaca. WPPConnect menandai di level chat,
+   * messageId tidak dipakai.
+   */
+  async sendSeen(
+    sessionId: string,
+    phone: string,
+    messageId?: string,
+    isGroup = false,
+  ): Promise<{ success: boolean }> {
+    const { connector, jid } = await this.verifyJid(sessionId, phone, isGroup);
+    if (!connector) throw new NotFoundException('Session not connected');
+    if (!jid)
+      throw new NotFoundException(
+        `Nomor tidak terdaftar di WhatsApp : ${phone}`,
+      );
+
+    await connector.wabot.sendSeen(jid);
+    return { success: true };
+  }
+
   private async sendTyping(
     wabot: Whatsapp,
     jid: string,

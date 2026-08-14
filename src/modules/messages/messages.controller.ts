@@ -7,6 +7,7 @@ import {
   CreateVideoMessageDto,
   CreateDocumentMessageDto,
   CheckNumberDto,
+  MarkAsReadDto,
 } from './dto';
 
 @Controller('send')
@@ -41,5 +42,10 @@ export class MessagesController {
   @Post('check-number')
   async checkNumber(@Body() dto: CheckNumberDto) {
     return this.message.checkNumber(dto);
+  }
+
+  @Post('read')
+  async markAsRead(@Body() dto: MarkAsReadDto) {
+    return this.message.markAsRead(dto);
   }
 }

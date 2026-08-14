@@ -4,6 +4,7 @@ import { CreateImageMessageDto } from './create-image-message.dto';
 import { CreateMessageDto } from './create-message.dto';
 import { CreateMessageMultipleDto } from './create-message-multiple.dto';
 import { CheckNumberDto } from './check-number.dto';
+import { MarkAsReadDto } from './mark-as-read.dto';
 
 export {
   CreateMessageDto,
@@ -12,4 +13,5 @@ export {
   CreateDocumentMessageDto,
   CreateMessageMultipleDto,
   CheckNumberDto,
+  MarkAsReadDto,
 };

@@ -6,6 +6,7 @@ import {
   CreateVideoMessageDto,
   CreateDocumentMessageDto,
   CheckNumberDto,
+  MarkAsReadDto,
 } from './dto';
 import { BaileysMessageEngine } from 'src/common/interfaces/message/baileys-message.engine';
 import { removeHtmlEntities } from 'src/common/utils/general.util';
@@ -152,6 +153,39 @@ export class MessagesService {
       return { phone: dto.phone, exists: !!jid, jid };
     } catch (error: unknown) {
       return this.handleError(error, dto.session_id, 'check-number');
+    }
+  }
+
+  /** Tandai chat sebagai sudah dibaca */
+  async markAsRead(dto: MarkAsReadDto) {
+    try {
+      const connector = this.getConnectorOrThrow(dto.session_id);
+
+      return await this.executeWithEngine(connector, dto, {
+        baileys: (d) =>
+          this.baileysMessage.sendSeen(
+            d.session_id,
+            d.phone,
+            d.message_id,
+            d.isGroup,
+          ),
+        wwebjs: (d) =>
+          this.wwebjsMessage.sendSeen(
+            d.session_id,
+            d.phone,
+            d.message_id,
+            d.isGroup,
+          ),
+        wppconnect: (d) =>
+          this.wppconnectMessage.sendSeen(
+            d.session_id,
+            d.phone,
+            d.message_id,
+            d.isGroup,
+          ),
+      });
+    } catch (error: unknown) {
+      return this.handleError(error, dto.session_id, 'mark-as-read');
     }
   }
 

@@ -61,6 +61,36 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
     return { connector, jid: check?.[0]?.jid || null };
   }
 
+  /**
+   * Tandai chat sebagai sudah dibaca. Baileys butuh message key spesifik
+   * (protokol WA), jadi messageId wajib diisi.
+   */
+  async sendSeen(
+    sessionId: string,
+    phone: string,
+    messageId?: string,
+    isGroup = false,
+  ): Promise<{ success: boolean }> {
+    const { connector, jid } = await this.verifyJid(sessionId, phone, isGroup);
+    if (!connector) throw new NotFoundException('Session not connected');
+    if (!jid)
+      throw new NotFoundException(
+        `Nomor tidak terdaftar di WhatsApp : ${phone}`,
+      );
+
+    if (!messageId) {
+      this.logger.warn(
+        `sendSeen dilewati untuk session ${sessionId}: message_id wajib untuk engine baileys`,
+      );
+      return { success: false };
+    }
+
+    await connector.wabot.readMessages([
+      { remoteJid: jid, id: messageId, fromMe: false },
+    ]);
+    return { success: true };
+  }
+
   private async sendTyping(
     wabot: WASocket,
     jid: string,

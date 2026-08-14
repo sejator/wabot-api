@@ -21,6 +21,20 @@ export abstract class AbstractMessageEngine {
   abstract sendDocument(dto: any): Promise<Message>;
 
   /**
+   * Tandai chat/pesan sebagai sudah dibaca (read receipt).
+   * @param sessionId ID sesi
+   * @param phone Nomor telepon
+   * @param messageId ID pesan (wajib untuk baileys, diabaikan engine lain)
+   * @param isGroup Apakah ini grup
+   */
+  abstract sendSeen(
+    sessionId: string,
+    phone: string,
+    messageId?: string,
+    isGroup?: boolean,
+  ): Promise<{ success: boolean }>;
+
+  /**
    * Verifikasi JID untuk nomor WhatsApp atau grup.
    * @param sessionId ID sesi
    * @param phone Nomor telepon
