@@ -19,6 +19,7 @@ import {
 import { ConnectorRegistry } from 'src/common/interfaces/engines/connector-registry.service';
 import { EngineManager } from 'src/common/interfaces/engines/engine-manager';
 import { CreateSessionDto } from './dto/create-session.dto';
+import { QrCacheService } from './qr-cache.service';
 import {
   generateApiKey,
   generateWebhookSecret,
@@ -47,6 +48,7 @@ export class SessionsService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly connectorRegistry: ConnectorRegistry<Connector>,
     private readonly engineRegistry: EngineManager,
+    private readonly qrCache: QrCacheService,
   ) {}
 
   onModuleInit() {
@@ -81,6 +83,47 @@ export class SessionsService implements OnModuleInit {
       name: session.name,
       engine: session.engine,
       connected: connector ? connector.isConnected() : session.connected,
+    };
+  }
+
+  /**
+   * Ambil QR code terakhir yang di-generate untuk session (lewat REST, tanpa WebSocket).
+   * QR bersifat transient dan hanya tersedia sesaat setelah connect() dipanggil.
+   */
+  async getQr(session_id: string) {
+    const session = await this.prisma.session.findUnique({
+      where: { id: session_id },
+    });
+    if (!session) throw new NotFoundException('Session not found');
+
+    if (session.connected) {
+      throw new BadRequestException(
+        'Session sudah terhubung, QR tidak tersedia',
+      );
+    }
+
+    const cached = this.qrCache.get(session_id);
+    if (!cached) {
+      throw new NotFoundException(
+        'QR belum tersedia, panggil endpoint connect terlebih dahulu',
+      );
+    }
+
+    const elapsedSeconds = Math.floor(
+      (Date.now() - cached.generatedAt.getTime()) / 1000,
+    );
+    const remaining = cached.timeout - elapsedSeconds;
+
+    if (remaining <= 0) {
+      throw new NotFoundException(
+        'QR sudah kedaluwarsa, panggil ulang connect',
+      );
+    }
+
+    return {
+      session_id,
+      qrCodeUrl: cached.qrCodeUrl,
+      timeout: remaining,
     };
   }
 

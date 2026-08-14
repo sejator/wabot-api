@@ -33,6 +33,11 @@ export class SessionsController {
     return await this.sessions.status(id);
   }
 
+  @Get(':id/qr')
+  async qr(@Param('id') id: string) {
+    return await this.sessions.getQr(id);
+  }
+
   @Post(':id/connect')
   @HttpCode(200)
   async connect(@Param('id') id: string) {
