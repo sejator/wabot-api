@@ -417,6 +417,67 @@
 							"body": "{\n    \"success\": true,\n    \"code\": 200,\n    \"data\": {\n        \"id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"engine\": \"baileys\",\n        \"attributes\": {\n            \"message_delay\": 15,\n            \"webhook_secret\": \"xxx\",\n            \"webhook_status\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\",\n            \"webhook_incoming\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\"\n        },\n        \"connected\": false,\n        \"created_at\": \"2025-11-11T08:33:32.077Z\",\n        \"updated_at\": \"2025-11-11T08:36:24.948Z\"\n    }\n}"
 						}
 					]
+				},
+				{
+					"name": "list all",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:3000/sessions",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"sessions"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "status",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:3000/sessions/{{id}}/status",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"sessions",
+								"{{id}}",
+								"status"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "qr",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:3000/sessions/{{id}}/qr",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"sessions",
+								"{{id}}",
+								"qr"
+							]
+						}
+					},
+					"response": []
 				}
 			]
 		},
@@ -886,6 +947,218 @@
 							"body": "{\n    \"success\": true,\n    \"code\": 201,\n    \"data\": {\n        \"id\": \"22e05d42-ee9b-4112-9839-6a965326f29b\",\n        \"session_id\": \"f223006b-66fb-41b5-9d3b-1107d3f76203\",\n        \"to\": \"628129xxxx\",\n        \"direction\": \"outgoing\",\n        \"status\": \"pending\",\n        \"created_at\": \"2025-10-22T23:22:10.349Z\",\n        \"updated_at\": \"2025-10-22T23:22:10.349Z\"\n    }\n}"
 						}
 					]
+				},
+				{
+					"name": "location",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"session_id\": \"{{id}}\",\r\n    \"phone\": \"{{phone}}\",\r\n    \"latitude\": -6.200000,\r\n    \"longitude\": 106.816666,\r\n    \"name\": \"Monas\",\r\n    \"address\": \"Jakarta Pusat\"\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:3000/send/location",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"send",
+								"location"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "contact",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"session_id\": \"{{id}}\",\r\n    \"phone\": \"{{phone}}\",\r\n    \"contactName\": \"CS Support\",\r\n    \"contactPhone\": \"628123456789\"\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:3000/send/contact",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"send",
+								"contact"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "check-number",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"session_id\": \"{{id}}\",\r\n    \"phone\": \"{{phone}}\"\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:3000/send/check-number",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"send",
+								"check-number"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "mark as read",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"session_id\": \"{{id}}\",\r\n    \"phone\": \"{{phone}}\",\r\n    \"message_id\": \"xxx\" // dari payload webhook message.incoming, wajib untuk engine baileys\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:3000/send/read",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"send",
+								"read"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "list messages",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:3000/send/messages?session_id={{id}}&limit=50&offset=0",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"send",
+								"messages"
+							],
+							"query": [
+								{
+									"key": "session_id",
+									"value": "{{id}}"
+								},
+								{
+									"key": "limit",
+									"value": "50"
+								},
+								{
+									"key": "offset",
+									"value": "0"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "get message",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:3000/send/messages/{{message_id}}?session_id={{id}}",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"send",
+								"messages",
+								"{{message_id}}"
+							],
+							"query": [
+								{
+									"key": "session_id",
+									"value": "{{id}}"
+								}
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "webhook",
+			"item": [
+				{
+					"name": "failed webhooks",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:3000/webhooks/failed?limit=50&offset=0",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"webhooks",
+								"failed"
+							],
+							"query": [
+								{
+									"key": "limit",
+									"value": "50"
+								},
+								{
+									"key": "offset",
+									"value": "0"
+								}
+							]
+						}
+					},
+					"response": []
 				}
 			]
 		}
@@ -932,6 +1205,10 @@
 		{
 			"key": "token",
 			"value": "xxx-public-key-xxx"
+		},
+		{
+			"key": "message_id",
+			"value": "xxx-message-id-xxx"
 		}
 	]
 }
