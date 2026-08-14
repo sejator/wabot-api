@@ -18,7 +18,8 @@ export class SessionsController {
   constructor(private readonly sessions: SessionsService) {}
 
   @Get()
-  async find(@Query('name') name: string) {
+  async find(@Query('name') name?: string) {
+    if (!name) return await this.sessions.findAll();
     return await this.sessions.find(name);
   }
 

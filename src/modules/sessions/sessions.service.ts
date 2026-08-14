@@ -48,6 +48,18 @@ export class SessionsService implements OnModuleInit {
     void this.reconnectOnStartup();
   }
 
+  async findAll() {
+    const sessions = await this.prisma.session.findMany({
+      orderBy: { created_at: 'desc' },
+    });
+
+    return sessions.map((session) => {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { auth_state, api_key, ...sessionSafe } = session;
+      return sessionSafe;
+    });
+  }
+
   async find(name: string) {
     const session = await this.prisma.session.findFirst({ where: { name } });
     if (!session) throw new NotFoundException('Session not found');

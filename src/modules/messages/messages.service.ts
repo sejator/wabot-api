@@ -5,6 +5,7 @@ import {
   CreateImageMessageDto,
   CreateVideoMessageDto,
   CreateDocumentMessageDto,
+  CheckNumberDto,
 } from './dto';
 import { BaileysMessageEngine } from 'src/common/interfaces/message/baileys-message.engine';
 import { removeHtmlEntities } from 'src/common/utils/general.util';
@@ -126,6 +127,32 @@ export class MessagesService {
   /** Kirim ke banyak penerima */
   async sendMessageMultiple(dto: CreateMessageMultipleDto) {
     return Promise.all(dto.data.map((d) => this.sendMessage(d)));
+  }
+
+  /** Cek apakah nomor terdaftar di WhatsApp */
+  async checkNumber(dto: CheckNumberDto) {
+    try {
+      const connector = this.getConnectorOrThrow(dto.session_id);
+
+      const { jid } = await this.executeWithEngine(connector, dto, {
+        baileys: (d) =>
+          this.baileysMessage
+            .verifyJid(d.session_id, d.phone, d.isGroup)
+            .then(({ jid }) => ({ jid })),
+        wwebjs: (d) =>
+          this.wwebjsMessage
+            .verifyJid(d.session_id, d.phone, d.isGroup)
+            .then(({ jid }) => ({ jid })),
+        wppconnect: (d) =>
+          this.wppconnectMessage
+            .verifyJid(d.session_id, d.phone, d.isGroup)
+            .then(({ jid }) => ({ jid })),
+      });
+
+      return { phone: dto.phone, exists: !!jid, jid };
+    } catch (error: unknown) {
+      return this.handleError(error, dto.session_id, 'check-number');
+    }
   }
 
   private async executeWithEngine<TDto, TResult>(

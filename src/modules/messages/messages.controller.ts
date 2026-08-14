@@ -6,6 +6,7 @@ import {
   CreateImageMessageDto,
   CreateVideoMessageDto,
   CreateDocumentMessageDto,
+  CheckNumberDto,
 } from './dto';
 
 @Controller('send')
@@ -35,5 +36,10 @@ export class MessagesController {
   @Post('document')
   async sendDocument(@Body() dto: CreateDocumentMessageDto) {
     return this.message.sendDocument(dto);
+  }
+
+  @Post('check-number')
+  async checkNumber(@Body() dto: CheckNumberDto) {
+    return this.message.checkNumber(dto);
   }
 }
