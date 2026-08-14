@@ -77,6 +77,13 @@ export function generateApiKey(): string {
   return crypto.randomBytes(24).toString('hex');
 }
 
+/**
+ * Generate secret acak untuk signature HMAC webhook per-session.
+ */
+export function generateWebhookSecret(): string {
+  return crypto.randomBytes(24).toString('hex');
+}
+
 export function decryptFromStorage(value: unknown): unknown {
   if (!isEncryptedEnvelope(value)) return value;
 

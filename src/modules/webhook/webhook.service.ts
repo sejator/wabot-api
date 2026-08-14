@@ -40,10 +40,17 @@ export class WebhookService {
     // kirim ke webhook device (jika url webhook diisi)
     if (!attributes?.webhook_status) return;
 
+    if (!attributes.webhook_secret) {
+      this.logger.warn(
+        `webhook_secret belum diset untuk session, webhook status dibatalkan: ${payload.session_id}`,
+      );
+      return;
+    }
+
     // masukkan ke antrian webhook
     await this.queue.enqueue({
       url: attributes.webhook_status,
-      secret: attributes.webhook_secret || 'default_secret',
+      secret: attributes.webhook_secret,
       event,
       payload,
       isAdmin: false,
@@ -71,9 +78,16 @@ export class WebhookService {
       return undefined;
     }
 
+    if (!attributes.webhook_secret) {
+      this.logger.warn(
+        `webhook_secret belum diset untuk session, webhook incoming dibatalkan: ${sessionId}`,
+      );
+      return undefined;
+    }
+
     const body = JSON.stringify({ data: payload });
     const signature = crypto
-      .createHmac('sha256', attributes.webhook_secret || 'default_secret')
+      .createHmac('sha256', attributes.webhook_secret)
       .update(body)
       .digest('hex');
 
@@ -120,9 +134,16 @@ export class WebhookService {
     event: SessionEvent | MessageEvent,
     payload: SessionPayload | MessagePayload,
   ): Promise<void> {
-    const secret = process.env.PRIVATE_KEY_SERVER_ADMIN || 'default_secret';
     const webhookUrl = process.env.WEBHOOK_URL_ADMIN;
     if (!webhookUrl) return;
+
+    const secret = process.env.PRIVATE_KEY_SERVER_ADMIN;
+    if (!secret) {
+      this.logger.warn(
+        'PRIVATE_KEY_SERVER_ADMIN belum diset, webhook admin dibatalkan',
+      );
+      return;
+    }
 
     // masukkan ke antrian webhook
     await this.queue.enqueue({

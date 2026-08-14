@@ -14,7 +14,10 @@ import { Connector, EngineTypes } from 'src/common/types/session.type';
 import { ConnectorRegistry } from 'src/common/interfaces/engines/connector-registry.service';
 import { EngineManager } from 'src/common/interfaces/engines/engine-manager';
 import { CreateSessionDto } from './dto/create-session.dto';
-import { generateApiKey } from 'src/common/utils/crypto.util';
+import {
+  generateApiKey,
+  generateWebhookSecret,
+} from 'src/common/utils/crypto.util';
 
 /**
  * SessionsService (authState berbasis database) yang mendukung engine:
@@ -60,7 +63,7 @@ export class SessionsService implements OnModuleInit {
     }
 
     try {
-      const attributes = dto.attributes
+      const attributesForUpdate = dto.attributes
         ? (dto.attributes as unknown as Prisma.InputJsonValue)
         : Prisma.DbNull;
 
@@ -71,13 +74,19 @@ export class SessionsService implements OnModuleInit {
       const session = existing
         ? await this.prisma.session.update({
             where: { id: existing.id },
-            data: { engine: dto.engine, attributes },
+            data: { engine: dto.engine, attributes: attributesForUpdate },
           })
         : await this.prisma.session.create({
             data: {
               name: dto.name,
               engine: dto.engine,
-              attributes,
+              // webhook_secret di-generate otomatis kalau client tidak mengirimnya,
+              // supaya tidak pernah fallback ke secret statis saat sign HMAC.
+              attributes: {
+                ...dto.attributes,
+                webhook_secret:
+                  dto.attributes?.webhook_secret || generateWebhookSecret(),
+              } as unknown as Prisma.InputJsonValue,
               api_key: generateApiKey(),
             },
           });
