@@ -14,6 +14,7 @@ import { Connector, EngineTypes } from 'src/common/types/session.type';
 import { ConnectorRegistry } from 'src/common/interfaces/engines/connector-registry.service';
 import { EngineManager } from 'src/common/interfaces/engines/engine-manager';
 import { CreateSessionDto } from './dto/create-session.dto';
+import { generateApiKey } from 'src/common/utils/crypto.util';
 
 /**
  * SessionsService (authState berbasis database) yang mendukung engine:
@@ -49,8 +50,8 @@ export class SessionsService implements OnModuleInit {
     if (!session) throw new NotFoundException('Session not found');
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { auth_state, ...sessionWithoutAuth } = session;
-    return sessionWithoutAuth;
+    const { auth_state, api_key, ...sessionSafe } = session;
+    return sessionSafe;
   }
 
   async create(dto: CreateSessionDto) {
@@ -63,22 +64,28 @@ export class SessionsService implements OnModuleInit {
         ? (dto.attributes as unknown as Prisma.InputJsonValue)
         : Prisma.DbNull;
 
-      const session = await this.prisma.session.upsert({
+      const existing = await this.prisma.session.findUnique({
         where: { name: dto.name },
-        update: {
-          engine: dto.engine,
-          attributes,
-        },
-        create: {
-          name: dto.name,
-          engine: dto.engine,
-          attributes,
-        },
       });
 
+      const session = existing
+        ? await this.prisma.session.update({
+            where: { id: existing.id },
+            data: { engine: dto.engine, attributes },
+          })
+        : await this.prisma.session.create({
+            data: {
+              name: dto.name,
+              engine: dto.engine,
+              attributes,
+              api_key: generateApiKey(),
+            },
+          });
+
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { auth_state, ...sessionWithoutAuth } = session;
-      return sessionWithoutAuth;
+      const { auth_state, api_key, ...sessionSafe } = session;
+      // api_key hanya ditampilkan sekali saat session baru dibuat
+      return existing ? sessionSafe : { ...sessionSafe, api_key };
     } catch (error) {
       console.error('Error saat create/update session:', error);
       throw new InternalServerErrorException('Internal server error');
@@ -112,8 +119,8 @@ export class SessionsService implements OnModuleInit {
       }
 
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { auth_state, ...sessionWithoutAuth } = updatedSession;
-      return sessionWithoutAuth;
+      const { auth_state, api_key, ...sessionSafe } = updatedSession;
+      return sessionSafe;
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
     } catch (error) {
       throw new InternalServerErrorException('Internal server error');
@@ -135,8 +142,8 @@ export class SessionsService implements OnModuleInit {
         throw new NotFoundException('Session not connected');
 
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { auth_state, ...sessionWithoutAuth } = session;
-      return sessionWithoutAuth;
+      const { auth_state, api_key, ...sessionSafe } = session;
+      return sessionSafe;
     } else {
       if (this.connectorRegistry.isDeleting(session.id)) {
         return;
@@ -157,8 +164,8 @@ export class SessionsService implements OnModuleInit {
 
     if (connector?.isConnected()) {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { auth_state, ...sessionWithoutAuth } = session;
-      return sessionWithoutAuth;
+      const { auth_state, api_key, ...sessionSafe } = session;
+      return sessionSafe;
     } else {
       const engine = this.engineRegistry.get(session.engine ?? 'baileys');
       return engine.connect(session);

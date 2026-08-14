@@ -70,6 +70,13 @@ export function encryptForStorage(value: unknown): unknown {
   return envelope;
 }
 
+/**
+ * Generate API key acak untuk autentikasi endpoint /send/* per-session.
+ */
+export function generateApiKey(): string {
+  return crypto.randomBytes(24).toString('hex');
+}
+
 export function decryptFromStorage(value: unknown): unknown {
   if (!isEncryptedEnvelope(value)) return value;
 

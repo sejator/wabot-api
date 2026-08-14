@@ -9,10 +9,12 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { LogCleanupService } from './common/logger/log-cleanup.service';
 import { AuthMiddleware } from './auth/auth.middleware';
 import { WsGateway } from './modules/ws/ws.gateway';
+import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
   imports: [
     ScheduleModule.forRoot(),
+    PrismaModule,
     SessionsModule,
     MessagesModule,
     FileLoggerModule,

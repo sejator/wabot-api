@@ -1,7 +1,9 @@
 import { AuthMiddleware } from './auth.middleware';
+import { PrismaService } from 'src/prisma/prisma.service';
 
 describe('AuthMiddleware', () => {
   it('should be defined', () => {
-    expect(new AuthMiddleware()).toBeDefined();
+    const prisma = {} as PrismaService;
+    expect(new AuthMiddleware(prisma)).toBeDefined();
   });
 });
