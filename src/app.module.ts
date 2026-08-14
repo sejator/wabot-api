@@ -38,6 +38,9 @@ import { PrismaModule } from './prisma/prisma.module';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(AuthMiddleware).forRoutes('*');
+    consumer
+      .apply(AuthMiddleware)
+      .exclude('docs', 'docs/(.*)', 'docs-json', 'health')
+      .forRoutes('*');
   }
 }

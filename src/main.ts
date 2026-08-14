@@ -5,6 +5,7 @@ import { FileLoggerService } from './common/logger/file-logger/file-logger.servi
 import { ResponseInterceptor } from './common/interceptors/response/response.interceptor';
 import { HttpExceptionFilter } from './common/filters/http-exception/http-exception.filter';
 import { WsAdapter } from '@nestjs/platform-ws';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
@@ -21,6 +22,15 @@ async function bootstrap() {
 
   // adapter websocket
   app.useWebSocketAdapter(new WsAdapter(app));
+
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle('Wabot API')
+    .setDescription('WhatsApp Notification Gateway REST API')
+    .setVersion('2.0.0')
+    .addBearerAuth()
+    .build();
+  const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup('docs', app, swaggerDocument);
 
   await app.listen(PORT);
   logger.log(`Application is running on: ${PORT}`);
