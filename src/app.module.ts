@@ -1,4 +1,6 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { SessionsModule } from './modules/sessions/sessions.module';
@@ -14,6 +16,12 @@ import { PrismaModule } from './prisma/prisma.module';
 @Module({
   imports: [
     ScheduleModule.forRoot(),
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: parseInt(process.env.RATE_LIMIT_PER_MINUTE || '100', 10),
+      },
+    ]),
     PrismaModule,
     SessionsModule,
     MessagesModule,
@@ -21,7 +29,12 @@ import { PrismaModule } from './prisma/prisma.module';
     RedisModule,
   ],
   controllers: [AppController],
-  providers: [AppService, LogCleanupService, WsGateway],
+  providers: [
+    AppService,
+    LogCleanupService,
+    WsGateway,
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+  ],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
