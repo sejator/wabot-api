@@ -1,4 +1,4 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { MessagesService } from './messages.service';
 import {
   CreateMessageDto,
@@ -59,5 +59,26 @@ export class MessagesController {
   @Post('read')
   async markAsRead(@Body() dto: MarkAsReadDto) {
     return this.message.markAsRead(dto);
+  }
+
+  @Get('messages')
+  async listMessages(
+    @Query('session_id') sessionId: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    return this.message.listMessages(
+      sessionId,
+      limit ? parseInt(limit, 10) : undefined,
+      offset ? parseInt(offset, 10) : undefined,
+    );
+  }
+
+  @Get('messages/:id')
+  async getMessage(
+    @Param('id') id: string,
+    @Query('session_id') sessionId: string,
+  ) {
+    return this.message.getMessage(sessionId, id);
   }
 }

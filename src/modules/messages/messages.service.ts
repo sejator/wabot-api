@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   CreateMessageDto,
   CreateMessageMultipleDto,
@@ -19,6 +19,7 @@ import { WppConnectMessageEngine } from 'src/common/interfaces/message/wppconnec
 import { DisconnectReason } from 'baileys';
 import { Boom } from '@hapi/boom';
 import { SessionsService } from 'src/modules/sessions/sessions.service';
+import { PrismaService } from 'src/prisma/prisma.service';
 
 @Injectable()
 export class MessagesService {
@@ -28,7 +29,30 @@ export class MessagesService {
     private readonly wwebjsMessage: WWebJSMessageEngine,
     private readonly wppconnectMessage: WppConnectMessageEngine,
     private readonly sessions: SessionsService,
+    private readonly prisma: PrismaService,
   ) {}
+
+  /** Ambil riwayat pesan untuk sebuah session */
+  async listMessages(sessionId: string, limit = 50, offset = 0) {
+    const messages = await this.prisma.message.findMany({
+      where: { session_id: sessionId },
+      orderBy: { created_at: 'desc' },
+      take: Math.min(limit, 200),
+      skip: offset,
+    });
+
+    return messages.map((m) => this.baileysMessage.getSanitizedMessage(m));
+  }
+
+  /** Ambil status satu pesan berdasarkan ID (diverifikasi milik session tsb) */
+  async getMessage(sessionId: string, messageId: string) {
+    const message = await this.prisma.message.findFirst({
+      where: { id: messageId, session_id: sessionId },
+    });
+    if (!message) throw new NotFoundException('Message not found');
+
+    return this.baileysMessage.getSanitizedMessage(message);
+  }
 
   /** Kirim pesan teks */
   async sendMessage(dto: CreateMessageDto) {

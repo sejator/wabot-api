@@ -5,6 +5,7 @@ import { BaileysMessageEngine } from 'src/common/interfaces/message/baileys-mess
 import { WWebJSMessageEngine } from 'src/common/interfaces/message/wwebjs-message.engine';
 import { WppConnectMessageEngine } from 'src/common/interfaces/message/wppconnect-message.engine';
 import { SessionsService } from 'src/modules/sessions/sessions.service';
+import { PrismaService } from 'src/prisma/prisma.service';
 
 describe('MessagesService', () => {
   let service: MessagesService;
@@ -18,6 +19,7 @@ describe('MessagesService', () => {
         { provide: WWebJSMessageEngine, useValue: {} },
         { provide: WppConnectMessageEngine, useValue: {} },
         { provide: SessionsService, useValue: {} },
+        { provide: PrismaService, useValue: {} },
       ],
     }).compile();
 

@@ -94,10 +94,11 @@ export class AuthMiddleware implements NestMiddleware {
       | { session_id?: string; data?: { session_id?: string }[] }
       | undefined;
 
-    // endpoint /send/message-multiple membungkus payload di dalam `data[]`
+    // endpoint /send/message-multiple membungkus payload di dalam `data[]`;
+    // endpoint GET (mis. /send/messages) mengirim session_id lewat query string
     const sessionIds = Array.isArray(body?.data)
       ? body.data.map((item) => item.session_id)
-      : [body?.session_id];
+      : [body?.session_id ?? (req.query.session_id as string | undefined)];
 
     const authorized = sessionIds.every((id) => id === session.id);
     if (!authorized) {
