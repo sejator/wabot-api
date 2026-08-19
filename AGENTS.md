@@ -198,9 +198,13 @@ dan lifecycle session. Event dibedakan lewat header `X-Webhook-Event` & field
   kecuali `/health` (`app.module.ts` → `consumer.apply(AuthMiddleware)`).
   Dua jenis key: admin key global (`AdminKeyService`, dari `WABOT_API_KEY`
   atau auto-generate+log kalau kosong) untuk manajemen session, dan
-  `sessions.api_key` per-session untuk endpoint session-scoped: `/send/*`,
-  `/chats/*`, `/contacts`, `/groups/*` (dibatasi hanya untuk `session_id`
-  miliknya sendiri — lihat `checkSessionApiKey`).
+  `sessions.api_key` per-session untuk controller yang ditandai
+  `@SessionScoped()` (lihat `src/auth/session-scoped.decorator.ts`) — saat ini
+  `/send/*`, `/chats/*`, `/contacts`, `/groups/*` (dibatasi hanya untuk
+  `session_id` miliknya sendiri — lihat `checkSessionApiKey`). Prefix path-nya
+  di-scan otomatis via `DiscoveryService` saat startup (`AuthMiddleware.
+  onModuleInit`), jadi controller baru yang butuh akses per-session tinggal
+  dipasangi `@SessionScoped()` — tidak perlu edit `auth.middleware.ts`.
 - `/docs` (Swagger) diproteksi terpisah pakai HTTP Basic Auth (password =
   admin key), dipasang langsung lewat `app.use()` di `main.ts` **sebelum**
   `SwaggerModule.setup()` — bukan lewat `AppModule.configure()`, karena

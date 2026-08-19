@@ -1,7 +1,9 @@
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
 import { GroupsService } from './groups.service';
 import { CreateGroupDto, GroupParticipantsDto, LeaveGroupDto } from './dto';
+import { SessionScoped } from 'src/auth/session-scoped.decorator';
 
+@SessionScoped()
 @Controller('groups')
 export class GroupsController {
   constructor(private readonly groups: GroupsService) {}

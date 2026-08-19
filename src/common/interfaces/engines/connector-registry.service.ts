@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { Connector } from 'src/common/types/session.type';
 
 @Injectable()
@@ -32,6 +32,15 @@ export class ConnectorRegistry<TConnector extends Connector = Connector> {
     const connector = this.connectors.get(session_id);
     if (!connector || !connector.isConnected()) return null;
 
+    return connector;
+  }
+
+  /**
+   * Ambil connector, lempar NotFoundException kalau tidak ada/tidak terhubung
+   */
+  getOrThrow(session_id: string): TConnector {
+    const connector = this.get(session_id);
+    if (!connector) throw new NotFoundException('Session not connected');
     return connector;
   }
 

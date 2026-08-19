@@ -1,10 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { CreateGroupDto, GroupParticipantsDto, LeaveGroupDto } from './dto';
 import { BaileysMessageEngine } from 'src/common/interfaces/message/baileys-message.engine';
 import { WWebJSMessageEngine } from 'src/common/interfaces/message/wwebjs-message.engine';
 import { WppConnectMessageEngine } from 'src/common/interfaces/message/wppconnect-message.engine';
 import { Connector } from 'src/common/types/session.type';
 import { ConnectorRegistry } from 'src/common/interfaces/engines/connector-registry.service';
+import { dispatchByEngine } from 'src/common/interfaces/engines/engine-dispatcher.util';
 
 @Injectable()
 export class GroupsService {
@@ -16,57 +17,88 @@ export class GroupsService {
   ) {}
 
   async create(dto: CreateGroupDto) {
-    return this.dispatch(dto.session_id, {
-      baileys: (e) => e.createGroup(dto.session_id, dto.name, dto.participants),
-      wwebjs: (e) => e.createGroup(dto.session_id, dto.name, dto.participants),
-      wppconnect: (e) =>
-        e.createGroup(dto.session_id, dto.name, dto.participants),
+    const connector = this.connectorRegistry.getOrThrow(dto.session_id);
+    return dispatchByEngine(connector, {
+      baileys: () =>
+        this.baileysMessage.createGroup(
+          dto.session_id,
+          dto.name,
+          dto.participants,
+        ),
+      wwebjs: () =>
+        this.wwebjsMessage.createGroup(
+          dto.session_id,
+          dto.name,
+          dto.participants,
+        ),
+      wppconnect: () =>
+        this.wppconnectMessage.createGroup(
+          dto.session_id,
+          dto.name,
+          dto.participants,
+        ),
     });
   }
 
   async list(sessionId: string) {
-    return this.dispatch(sessionId, {
-      baileys: (e) => e.listGroups(sessionId),
-      wwebjs: (e) => e.listGroups(sessionId),
-      wppconnect: (e) => e.listGroups(sessionId),
+    const connector = this.connectorRegistry.getOrThrow(sessionId);
+    return dispatchByEngine(connector, {
+      baileys: () => this.baileysMessage.listGroups(sessionId),
+      wwebjs: () => this.wwebjsMessage.listGroups(sessionId),
+      wppconnect: () => this.wppconnectMessage.listGroups(sessionId),
     });
   }
 
   async info(sessionId: string, groupId: string) {
-    return this.dispatch(sessionId, {
-      baileys: (e) => e.getGroupInfo(sessionId, groupId),
-      wwebjs: (e) => e.getGroupInfo(sessionId, groupId),
-      wppconnect: (e) => e.getGroupInfo(sessionId, groupId),
+    const connector = this.connectorRegistry.getOrThrow(sessionId);
+    return dispatchByEngine(connector, {
+      baileys: () => this.baileysMessage.getGroupInfo(sessionId, groupId),
+      wwebjs: () => this.wwebjsMessage.getGroupInfo(sessionId, groupId),
+      wppconnect: () => this.wppconnectMessage.getGroupInfo(sessionId, groupId),
     });
   }
 
   async addParticipants(dto: GroupParticipantsDto) {
-    return this.dispatch(dto.session_id, {
-      baileys: (e) =>
-        e.addGroupParticipants(dto.session_id, dto.group_id, dto.participants),
-      wwebjs: (e) =>
-        e.addGroupParticipants(dto.session_id, dto.group_id, dto.participants),
-      wppconnect: (e) =>
-        e.addGroupParticipants(dto.session_id, dto.group_id, dto.participants),
+    const connector = this.connectorRegistry.getOrThrow(dto.session_id);
+    return dispatchByEngine(connector, {
+      baileys: () =>
+        this.baileysMessage.addGroupParticipants(
+          dto.session_id,
+          dto.group_id,
+          dto.participants,
+        ),
+      wwebjs: () =>
+        this.wwebjsMessage.addGroupParticipants(
+          dto.session_id,
+          dto.group_id,
+          dto.participants,
+        ),
+      wppconnect: () =>
+        this.wppconnectMessage.addGroupParticipants(
+          dto.session_id,
+          dto.group_id,
+          dto.participants,
+        ),
     });
   }
 
   async removeParticipants(dto: GroupParticipantsDto) {
-    return this.dispatch(dto.session_id, {
-      baileys: (e) =>
-        e.removeGroupParticipants(
+    const connector = this.connectorRegistry.getOrThrow(dto.session_id);
+    return dispatchByEngine(connector, {
+      baileys: () =>
+        this.baileysMessage.removeGroupParticipants(
           dto.session_id,
           dto.group_id,
           dto.participants,
         ),
-      wwebjs: (e) =>
-        e.removeGroupParticipants(
+      wwebjs: () =>
+        this.wwebjsMessage.removeGroupParticipants(
           dto.session_id,
           dto.group_id,
           dto.participants,
         ),
-      wppconnect: (e) =>
-        e.removeGroupParticipants(
+      wppconnect: () =>
+        this.wppconnectMessage.removeGroupParticipants(
           dto.session_id,
           dto.group_id,
           dto.participants,
@@ -75,21 +107,22 @@ export class GroupsService {
   }
 
   async promoteParticipants(dto: GroupParticipantsDto) {
-    return this.dispatch(dto.session_id, {
-      baileys: (e) =>
-        e.promoteGroupParticipants(
+    const connector = this.connectorRegistry.getOrThrow(dto.session_id);
+    return dispatchByEngine(connector, {
+      baileys: () =>
+        this.baileysMessage.promoteGroupParticipants(
           dto.session_id,
           dto.group_id,
           dto.participants,
         ),
-      wwebjs: (e) =>
-        e.promoteGroupParticipants(
+      wwebjs: () =>
+        this.wwebjsMessage.promoteGroupParticipants(
           dto.session_id,
           dto.group_id,
           dto.participants,
         ),
-      wppconnect: (e) =>
-        e.promoteGroupParticipants(
+      wppconnect: () =>
+        this.wppconnectMessage.promoteGroupParticipants(
           dto.session_id,
           dto.group_id,
           dto.participants,
@@ -98,21 +131,22 @@ export class GroupsService {
   }
 
   async demoteParticipants(dto: GroupParticipantsDto) {
-    return this.dispatch(dto.session_id, {
-      baileys: (e) =>
-        e.demoteGroupParticipants(
+    const connector = this.connectorRegistry.getOrThrow(dto.session_id);
+    return dispatchByEngine(connector, {
+      baileys: () =>
+        this.baileysMessage.demoteGroupParticipants(
           dto.session_id,
           dto.group_id,
           dto.participants,
         ),
-      wwebjs: (e) =>
-        e.demoteGroupParticipants(
+      wwebjs: () =>
+        this.wwebjsMessage.demoteGroupParticipants(
           dto.session_id,
           dto.group_id,
           dto.participants,
         ),
-      wppconnect: (e) =>
-        e.demoteGroupParticipants(
+      wppconnect: () =>
+        this.wppconnectMessage.demoteGroupParticipants(
           dto.session_id,
           dto.group_id,
           dto.participants,
@@ -121,41 +155,23 @@ export class GroupsService {
   }
 
   async leave(dto: LeaveGroupDto) {
-    return this.dispatch(dto.session_id, {
-      baileys: (e) => e.leaveGroup(dto.session_id, dto.group_id),
-      wwebjs: (e) => e.leaveGroup(dto.session_id, dto.group_id),
-      wppconnect: (e) => e.leaveGroup(dto.session_id, dto.group_id),
+    const connector = this.connectorRegistry.getOrThrow(dto.session_id);
+    return dispatchByEngine(connector, {
+      baileys: () =>
+        this.baileysMessage.leaveGroup(dto.session_id, dto.group_id),
+      wwebjs: () => this.wwebjsMessage.leaveGroup(dto.session_id, dto.group_id),
+      wppconnect: () =>
+        this.wppconnectMessage.leaveGroup(dto.session_id, dto.group_id),
     });
   }
 
   async inviteLink(sessionId: string, groupId: string) {
-    return this.dispatch(sessionId, {
-      baileys: (e) => e.getGroupInviteLink(sessionId, groupId),
-      wwebjs: (e) => e.getGroupInviteLink(sessionId, groupId),
-      wppconnect: (e) => e.getGroupInviteLink(sessionId, groupId),
+    const connector = this.connectorRegistry.getOrThrow(sessionId);
+    return dispatchByEngine(connector, {
+      baileys: () => this.baileysMessage.getGroupInviteLink(sessionId, groupId),
+      wwebjs: () => this.wwebjsMessage.getGroupInviteLink(sessionId, groupId),
+      wppconnect: () =>
+        this.wppconnectMessage.getGroupInviteLink(sessionId, groupId),
     });
-  }
-
-  private async dispatch<TResult>(
-    sessionId: string,
-    executor: {
-      baileys: (engine: BaileysMessageEngine) => Promise<TResult>;
-      wwebjs: (engine: WWebJSMessageEngine) => Promise<TResult>;
-      wppconnect: (engine: WppConnectMessageEngine) => Promise<TResult>;
-    },
-  ): Promise<TResult> {
-    const connector = this.connectorRegistry.get(sessionId);
-    if (!connector) throw new NotFoundException('Session not connected');
-
-    switch (connector.engine) {
-      case 'baileys':
-        return executor.baileys(this.baileysMessage);
-      case 'wwebjs':
-        return executor.wwebjs(this.wwebjsMessage);
-      case 'wppconnect':
-        return executor.wppconnect(this.wppconnectMessage);
-      default:
-        throw new Error('Engine tidak dikenali');
-    }
   }
 }

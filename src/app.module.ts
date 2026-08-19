@@ -1,5 +1,5 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, DiscoveryModule } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -26,6 +26,7 @@ import { PrismaModule } from './prisma/prisma.module';
         limit: parseInt(process.env.RATE_LIMIT_PER_MINUTE || '100', 10),
       },
     ]),
+    DiscoveryModule,
     PrismaModule,
     SessionsModule,
     MessagesModule,

@@ -189,7 +189,9 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim teks: ${errorMsg}`);
@@ -217,7 +219,9 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -306,7 +310,9 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim gambar: ${errorMsg}`);
@@ -334,7 +340,9 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -425,7 +433,9 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim video: ${errorMsg}`);
@@ -453,7 +463,9 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -553,7 +565,9 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim dokumen: ${errorMsg}`);
@@ -581,7 +595,9 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -658,7 +674,9 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim lokasi: ${errorMsg}`);
@@ -686,7 +704,9 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -763,7 +783,9 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim kontak: ${errorMsg}`);
@@ -791,7 +813,9 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -863,7 +887,9 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim stiker: ${errorMsg}`);
@@ -891,7 +917,9 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -1007,23 +1035,20 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
       };
     }
 
-    const contact = await connector.wabot.getContact(jid).catch(() => null);
+    const [contactResult, picResult, statusResult] = await Promise.allSettled([
+      connector.wabot.getContact(jid),
+      connector.wabot.getProfilePicFromServer(jid),
+      connector.wabot.getStatus(jid),
+    ]);
 
-    let profile_picture_url: string | null = null;
-    try {
-      const pic = await connector.wabot.getProfilePicFromServer(jid);
-      profile_picture_url = pic?.eurl ?? null;
-    } catch {
-      // privasi kontak membatasi akses foto profil
-    }
-
-    let about: string | null = null;
-    try {
-      const status = await connector.wabot.getStatus(jid);
-      about = status?.status ?? null;
-    } catch {
-      // gagal ambil status, lanjut tanpa about
-    }
+    const contact =
+      contactResult.status === 'fulfilled' ? contactResult.value : null;
+    const profile_picture_url =
+      picResult.status === 'fulfilled' ? (picResult.value?.eurl ?? null) : null;
+    const about =
+      statusResult.status === 'fulfilled'
+        ? (statusResult.value?.status ?? null)
+        : null;
 
     return {
       phone,

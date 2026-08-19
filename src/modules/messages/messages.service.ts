@@ -18,6 +18,7 @@ import { BaileysMessageEngine } from 'src/common/interfaces/message/baileys-mess
 import { removeHtmlEntities } from 'src/common/utils/general.util';
 import { Connector } from 'src/common/types/session.type';
 import { ConnectorRegistry } from 'src/common/interfaces/engines/connector-registry.service';
+import { dispatchByEngine } from 'src/common/interfaces/engines/engine-dispatcher.util';
 import { WWebJSMessageEngine } from 'src/common/interfaces/message/wwebjs-message.engine';
 import { WppConnectMessageEngine } from 'src/common/interfaces/message/wppconnect-message.engine';
 import { DisconnectReason } from 'baileys';
@@ -62,21 +63,21 @@ export class MessagesService {
   /** Kirim pesan teks */
   async sendMessage(dto: CreateMessageDto) {
     try {
-      const connector = this.getConnectorOrThrow(dto.session_id);
+      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
       await this.sessions.consumeQuota(dto.session_id);
       dto.message = removeHtmlEntities(dto.message);
 
-      return this.executeWithEngine(connector, dto, {
-        baileys: async (d) => {
-          const msg = await this.baileysMessage.sendText(d);
+      return dispatchByEngine(connector, {
+        baileys: async () => {
+          const msg = await this.baileysMessage.sendText(dto);
           return this.baileysMessage.getSanitizedMessage(msg);
         },
-        wwebjs: async (d) => {
-          const msg = await this.wwebjsMessage.sendText(d);
+        wwebjs: async () => {
+          const msg = await this.wwebjsMessage.sendText(dto);
           return this.wwebjsMessage.getSanitizedMessage(msg);
         },
-        wppconnect: async (d) => {
-          const msg = await this.wppconnectMessage.sendText(d);
+        wppconnect: async () => {
+          const msg = await this.wppconnectMessage.sendText(dto);
           return this.wppconnectMessage.getSanitizedMessage(msg);
         },
       });
@@ -87,21 +88,21 @@ export class MessagesService {
 
   async sendImage(dto: CreateImageMessageDto) {
     try {
-      const connector = this.getConnectorOrThrow(dto.session_id);
+      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
       await this.sessions.consumeQuota(dto.session_id);
       dto.caption = removeHtmlEntities(dto.caption);
 
-      return this.executeWithEngine(connector, dto, {
-        baileys: async (d) => {
-          const msg = await this.baileysMessage.sendImage(d);
+      return dispatchByEngine(connector, {
+        baileys: async () => {
+          const msg = await this.baileysMessage.sendImage(dto);
           return this.baileysMessage.getSanitizedMessage(msg);
         },
-        wwebjs: async (d) => {
-          const msg = await this.wwebjsMessage.sendImage(d);
+        wwebjs: async () => {
+          const msg = await this.wwebjsMessage.sendImage(dto);
           return this.wwebjsMessage.getSanitizedMessage(msg);
         },
-        wppconnect: async (d) => {
-          const msg = await this.wppconnectMessage.sendImage(d);
+        wppconnect: async () => {
+          const msg = await this.wppconnectMessage.sendImage(dto);
           return this.wppconnectMessage.getSanitizedMessage(msg);
         },
       });
@@ -112,21 +113,21 @@ export class MessagesService {
 
   async sendVideo(dto: CreateVideoMessageDto) {
     try {
-      const connector = this.getConnectorOrThrow(dto.session_id);
+      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
       await this.sessions.consumeQuota(dto.session_id);
       dto.caption = removeHtmlEntities(dto.caption);
 
-      return this.executeWithEngine(connector, dto, {
-        baileys: async (d) => {
-          const msg = await this.baileysMessage.sendVideo(d);
+      return dispatchByEngine(connector, {
+        baileys: async () => {
+          const msg = await this.baileysMessage.sendVideo(dto);
           return this.baileysMessage.getSanitizedMessage(msg);
         },
-        wwebjs: async (d) => {
-          const msg = await this.wwebjsMessage.sendVideo(d);
+        wwebjs: async () => {
+          const msg = await this.wwebjsMessage.sendVideo(dto);
           return this.wwebjsMessage.getSanitizedMessage(msg);
         },
-        wppconnect: async (d) => {
-          const msg = await this.wppconnectMessage.sendVideo(d);
+        wppconnect: async () => {
+          const msg = await this.wppconnectMessage.sendVideo(dto);
           return this.wppconnectMessage.getSanitizedMessage(msg);
         },
       });
@@ -137,21 +138,21 @@ export class MessagesService {
 
   async sendDocument(dto: CreateDocumentMessageDto) {
     try {
-      const connector = this.getConnectorOrThrow(dto.session_id);
+      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
       await this.sessions.consumeQuota(dto.session_id);
       dto.caption = removeHtmlEntities(dto.caption);
 
-      return this.executeWithEngine(connector, dto, {
-        baileys: async (d) => {
-          const msg = await this.baileysMessage.sendDocument(d);
+      return dispatchByEngine(connector, {
+        baileys: async () => {
+          const msg = await this.baileysMessage.sendDocument(dto);
           return this.baileysMessage.getSanitizedMessage(msg);
         },
-        wwebjs: async (d) => {
-          const msg = await this.wwebjsMessage.sendDocument(d);
+        wwebjs: async () => {
+          const msg = await this.wwebjsMessage.sendDocument(dto);
           return this.wwebjsMessage.getSanitizedMessage(msg);
         },
-        wppconnect: async (d) => {
-          const msg = await this.wppconnectMessage.sendDocument(d);
+        wppconnect: async () => {
+          const msg = await this.wppconnectMessage.sendDocument(dto);
           return this.wppconnectMessage.getSanitizedMessage(msg);
         },
       });
@@ -162,20 +163,20 @@ export class MessagesService {
 
   async sendLocation(dto: CreateLocationMessageDto) {
     try {
-      const connector = this.getConnectorOrThrow(dto.session_id);
+      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
       await this.sessions.consumeQuota(dto.session_id);
 
-      return this.executeWithEngine(connector, dto, {
-        baileys: async (d) => {
-          const msg = await this.baileysMessage.sendLocation(d);
+      return dispatchByEngine(connector, {
+        baileys: async () => {
+          const msg = await this.baileysMessage.sendLocation(dto);
           return this.baileysMessage.getSanitizedMessage(msg);
         },
-        wwebjs: async (d) => {
-          const msg = await this.wwebjsMessage.sendLocation(d);
+        wwebjs: async () => {
+          const msg = await this.wwebjsMessage.sendLocation(dto);
           return this.wwebjsMessage.getSanitizedMessage(msg);
         },
-        wppconnect: async (d) => {
-          const msg = await this.wppconnectMessage.sendLocation(d);
+        wppconnect: async () => {
+          const msg = await this.wppconnectMessage.sendLocation(dto);
           return this.wppconnectMessage.getSanitizedMessage(msg);
         },
       });
@@ -186,21 +187,21 @@ export class MessagesService {
 
   async sendContact(dto: CreateContactMessageDto) {
     try {
-      const connector = this.getConnectorOrThrow(dto.session_id);
+      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
       await this.sessions.consumeQuota(dto.session_id);
       dto.contactName = removeHtmlEntities(dto.contactName);
 
-      return this.executeWithEngine(connector, dto, {
-        baileys: async (d) => {
-          const msg = await this.baileysMessage.sendContact(d);
+      return dispatchByEngine(connector, {
+        baileys: async () => {
+          const msg = await this.baileysMessage.sendContact(dto);
           return this.baileysMessage.getSanitizedMessage(msg);
         },
-        wwebjs: async (d) => {
-          const msg = await this.wwebjsMessage.sendContact(d);
+        wwebjs: async () => {
+          const msg = await this.wwebjsMessage.sendContact(dto);
           return this.wwebjsMessage.getSanitizedMessage(msg);
         },
-        wppconnect: async (d) => {
-          const msg = await this.wppconnectMessage.sendContact(d);
+        wppconnect: async () => {
+          const msg = await this.wppconnectMessage.sendContact(dto);
           return this.wppconnectMessage.getSanitizedMessage(msg);
         },
       });
@@ -211,20 +212,20 @@ export class MessagesService {
 
   async sendSticker(dto: CreateStickerMessageDto) {
     try {
-      const connector = this.getConnectorOrThrow(dto.session_id);
+      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
       await this.sessions.consumeQuota(dto.session_id);
 
-      return this.executeWithEngine(connector, dto, {
-        baileys: async (d) => {
-          const msg = await this.baileysMessage.sendSticker(d);
+      return dispatchByEngine(connector, {
+        baileys: async () => {
+          const msg = await this.baileysMessage.sendSticker(dto);
           return this.baileysMessage.getSanitizedMessage(msg);
         },
-        wwebjs: async (d) => {
-          const msg = await this.wwebjsMessage.sendSticker(d);
+        wwebjs: async () => {
+          const msg = await this.wwebjsMessage.sendSticker(dto);
           return this.wwebjsMessage.getSanitizedMessage(msg);
         },
-        wppconnect: async (d) => {
-          const msg = await this.wppconnectMessage.sendSticker(d);
+        wppconnect: async () => {
+          const msg = await this.wppconnectMessage.sendSticker(dto);
           return this.wppconnectMessage.getSanitizedMessage(msg);
         },
       });
@@ -236,13 +237,13 @@ export class MessagesService {
   /** Kirim status presence (typing/recording/online/offline/paused) */
   async sendPresence(dto: SendPresenceDto) {
     try {
-      const connector = this.getConnectorOrThrow(dto.session_id);
+      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
       await this.sessions.consumeQuota(dto.session_id);
 
-      return await this.executeWithEngine(connector, dto, {
-        baileys: (d) => this.baileysMessage.sendPresence(d),
-        wwebjs: (d) => this.wwebjsMessage.sendPresence(d),
-        wppconnect: (d) => this.wppconnectMessage.sendPresence(d),
+      return await dispatchByEngine(connector, {
+        baileys: () => this.baileysMessage.sendPresence(dto),
+        wwebjs: () => this.wwebjsMessage.sendPresence(dto),
+        wppconnect: () => this.wppconnectMessage.sendPresence(dto),
       });
     } catch (error: unknown) {
       return this.handleError(error, dto.session_id, 'presence');
@@ -252,13 +253,13 @@ export class MessagesService {
   /** Kirim/hapus reaksi emoji ke sebuah pesan */
   async sendReaction(dto: SendReactionDto) {
     try {
-      const connector = this.getConnectorOrThrow(dto.session_id);
+      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
       await this.sessions.consumeQuota(dto.session_id);
 
-      return await this.executeWithEngine(connector, dto, {
-        baileys: (d) => this.baileysMessage.sendReaction(d),
-        wwebjs: (d) => this.wwebjsMessage.sendReaction(d),
-        wppconnect: (d) => this.wppconnectMessage.sendReaction(d),
+      return await dispatchByEngine(connector, {
+        baileys: () => this.baileysMessage.sendReaction(dto),
+        wwebjs: () => this.wwebjsMessage.sendReaction(dto),
+        wppconnect: () => this.wppconnectMessage.sendReaction(dto),
       });
     } catch (error: unknown) {
       return this.handleError(error, dto.session_id, 'reaction');
@@ -268,13 +269,13 @@ export class MessagesService {
   /** Hapus/revoke pesan yang sudah dikirim */
   async deleteMessage(dto: DeleteMessageDto) {
     try {
-      const connector = this.getConnectorOrThrow(dto.session_id);
+      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
       await this.sessions.consumeQuota(dto.session_id);
 
-      return await this.executeWithEngine(connector, dto, {
-        baileys: (d) => this.baileysMessage.deleteMessage(d),
-        wwebjs: (d) => this.wwebjsMessage.deleteMessage(d),
-        wppconnect: (d) => this.wppconnectMessage.deleteMessage(d),
+      return await dispatchByEngine(connector, {
+        baileys: () => this.baileysMessage.deleteMessage(dto),
+        wwebjs: () => this.wwebjsMessage.deleteMessage(dto),
+        wppconnect: () => this.wppconnectMessage.deleteMessage(dto),
       });
     } catch (error: unknown) {
       return this.handleError(error, dto.session_id, 'delete-message');
@@ -289,20 +290,20 @@ export class MessagesService {
   /** Cek apakah nomor terdaftar di WhatsApp */
   async checkNumber(dto: CheckNumberDto) {
     try {
-      const connector = this.getConnectorOrThrow(dto.session_id);
+      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
 
-      const { jid } = await this.executeWithEngine(connector, dto, {
-        baileys: (d) =>
+      const { jid } = await dispatchByEngine(connector, {
+        baileys: () =>
           this.baileysMessage
-            .verifyJid(d.session_id, d.phone, d.isGroup)
+            .verifyJid(dto.session_id, dto.phone, dto.isGroup)
             .then(({ jid }) => ({ jid })),
-        wwebjs: (d) =>
+        wwebjs: () =>
           this.wwebjsMessage
-            .verifyJid(d.session_id, d.phone, d.isGroup)
+            .verifyJid(dto.session_id, dto.phone, dto.isGroup)
             .then(({ jid }) => ({ jid })),
-        wppconnect: (d) =>
+        wppconnect: () =>
           this.wppconnectMessage
-            .verifyJid(d.session_id, d.phone, d.isGroup)
+            .verifyJid(dto.session_id, dto.phone, dto.isGroup)
             .then(({ jid }) => ({ jid })),
       });
 
@@ -315,57 +316,33 @@ export class MessagesService {
   /** Tandai chat sebagai sudah dibaca */
   async markAsRead(dto: MarkAsReadDto) {
     try {
-      const connector = this.getConnectorOrThrow(dto.session_id);
+      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
 
-      return await this.executeWithEngine(connector, dto, {
-        baileys: (d) =>
+      return await dispatchByEngine(connector, {
+        baileys: () =>
           this.baileysMessage.sendSeen(
-            d.session_id,
-            d.phone,
-            d.message_id,
-            d.isGroup,
+            dto.session_id,
+            dto.phone,
+            dto.message_id,
+            dto.isGroup,
           ),
-        wwebjs: (d) =>
+        wwebjs: () =>
           this.wwebjsMessage.sendSeen(
-            d.session_id,
-            d.phone,
-            d.message_id,
-            d.isGroup,
+            dto.session_id,
+            dto.phone,
+            dto.message_id,
+            dto.isGroup,
           ),
-        wppconnect: (d) =>
+        wppconnect: () =>
           this.wppconnectMessage.sendSeen(
-            d.session_id,
-            d.phone,
-            d.message_id,
-            d.isGroup,
+            dto.session_id,
+            dto.phone,
+            dto.message_id,
+            dto.isGroup,
           ),
       });
     } catch (error: unknown) {
       return this.handleError(error, dto.session_id, 'mark-as-read');
-    }
-  }
-
-  private async executeWithEngine<TDto, TResult>(
-    connector: Connector,
-    dto: TDto,
-    executor: {
-      baileys: (dto: TDto) => Promise<TResult>;
-      wwebjs: (dto: TDto) => Promise<TResult>;
-      wppconnect: (dto: TDto) => Promise<TResult>;
-    },
-  ): Promise<TResult> {
-    switch (connector.engine) {
-      case 'baileys':
-        return executor.baileys(dto);
-
-      case 'wwebjs':
-        return executor.wwebjs(dto);
-
-      case 'wppconnect':
-        return executor.wppconnect(dto);
-
-      default:
-        throw new Error('Engine tidak dikenali');
     }
   }
 
@@ -383,16 +360,6 @@ export class MessagesService {
     }
 
     throw new Error(`Unknown error occurred while sending ${type}`);
-  }
-
-  private getConnectorOrThrow(sessionId: string): Connector {
-    const connector = this.connectorRegistry.get(sessionId);
-
-    if (!connector) {
-      throw new Error('Session tidak ditemukan');
-    }
-
-    return connector;
   }
 
   private isLoggedOutError(error: unknown): boolean {

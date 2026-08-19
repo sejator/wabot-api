@@ -1,29 +1,56 @@
 import {
   Injectable,
   NestMiddleware,
+  OnModuleInit,
   UnauthorizedException,
 } from '@nestjs/common';
+import { PATH_METADATA } from '@nestjs/common/constants';
+import { DiscoveryService } from '@nestjs/core';
 import { Request, Response, NextFunction } from 'express';
 import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { AdminKeyService } from './admin-key.service';
+import { SessionScoped } from './session-scoped.decorator';
 
-/** Auth via header X-Api-Key: admin key global, atau api_key per-session untuk endpoint session-scoped */
-const SESSION_SCOPED_PATH_PREFIXES = [
-  '/send',
-  '/chats',
-  '/contacts',
-  '/groups',
-];
-
+/**
+ * Auth via header X-Api-Key: admin key global, atau api_key per-session
+ * untuk controller yang di-tandai @SessionScoped(). Daftar prefix path-nya
+ * di-scan otomatis saat startup (lihat onModuleInit), jadi tidak perlu edit
+ * file ini tiap tambah module session-scoped baru — cukup pasang decorator.
+ */
 @Injectable()
-export class AuthMiddleware implements NestMiddleware {
+export class AuthMiddleware implements NestMiddleware, OnModuleInit {
   private readonly logger = new FileLoggerService(AuthMiddleware.name);
+  private sessionScopedPrefixes: string[] = [];
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly adminKey: AdminKeyService,
+    private readonly discovery: DiscoveryService,
   ) {}
+
+  onModuleInit(): void {
+    const controllers = this.discovery.getControllers({
+      metadataKey: SessionScoped.KEY,
+    });
+
+    this.sessionScopedPrefixes = controllers
+      .map((wrapper) =>
+        wrapper.metatype
+          ? (Reflect.getMetadata(PATH_METADATA, wrapper.metatype) as
+              | string
+              | string[]
+              | undefined)
+          : undefined,
+      )
+      .map((path) => (Array.isArray(path) ? path[0] : path))
+      .filter((path): path is string => !!path)
+      .map((path) => `/${path.replace(/^\/+/, '')}`);
+
+    this.logger.log(
+      `Session-scoped path prefixes: ${this.sessionScopedPrefixes.join(', ')}`,
+    );
+  }
 
   async use(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
@@ -46,7 +73,7 @@ export class AuthMiddleware implements NestMiddleware {
 
       // originalUrl, bukan req.path (relatif terhadap mount point)
       const pathname = req.originalUrl.split('?')[0];
-      if (SESSION_SCOPED_PATH_PREFIXES.some((p) => pathname.startsWith(p))) {
+      if (this.sessionScopedPrefixes.some((p) => pathname.startsWith(p))) {
         const authorized = await this.checkSessionApiKey(req, token);
         if (authorized) return next();
       }

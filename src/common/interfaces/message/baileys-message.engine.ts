@@ -30,7 +30,7 @@ import {
   ArchiveChatDto,
   PinChatDto,
 } from 'src/modules/chats/dto';
-import type { GroupMetadata, GroupParticipant } from 'baileys';
+import type { GroupMetadata, GroupParticipant, MinimalMessage } from 'baileys';
 import { NormalizedGroup } from 'src/common/types/group.type';
 import { ContactInfo } from 'src/common/types/contact.type';
 import { Message } from 'generated/prisma';
@@ -204,7 +204,9 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim teks: ${errorMsg}`);
@@ -232,7 +234,9 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -323,7 +327,9 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim gambar: ${errorMsg}`);
@@ -351,7 +357,9 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -443,7 +451,9 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim video: ${errorMsg}`);
@@ -471,7 +481,9 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -579,7 +591,9 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim dokumen: ${errorMsg}`);
@@ -607,7 +621,9 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -690,7 +706,9 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim lokasi: ${errorMsg}`);
@@ -718,7 +736,9 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -800,7 +820,9 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim kontak: ${errorMsg}`);
@@ -828,7 +850,9 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -905,7 +929,9 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim stiker: ${errorMsg}`);
@@ -933,7 +959,9 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -1002,6 +1030,35 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
   }
 
   /** Arsipkan/batalkan arsip chat */
+  /**
+   * Cari pesan terakhir yang kita kirim ke chat ini dari riwayat kita sendiri,
+   * dibutuhkan Baileys untuk app-state-sync mutation archive/delete yang valid.
+   * Kalau tidak ada (chat cuma berisi pesan masuk yang tidak kita simpan),
+   * fallback ke array kosong seperti sebelumnya.
+   */
+  private async getLastMessages(
+    sessionId: string,
+    jid: string,
+  ): Promise<MinimalMessage[]> {
+    const last = await this.prisma.message.findFirst({
+      where: {
+        session_id: sessionId,
+        remote_id: jid,
+        message_id: { not: null },
+      },
+      orderBy: { created_at: 'desc' },
+      select: { message_id: true, created_at: true },
+    });
+    if (!last?.message_id) return [];
+
+    return [
+      {
+        key: { remoteJid: jid, id: last.message_id, fromMe: true },
+        messageTimestamp: Math.floor(last.created_at.getTime() / 1000),
+      },
+    ];
+  }
+
   async archiveChat(dto: ArchiveChatDto): Promise<{ success: boolean }> {
     const { connector, jid } = (await this.requireConnectorAndJid(
       dto.session_id,
@@ -1009,8 +1066,9 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
       dto.isGroup,
     )) as { connector: BaileysConnector; jid: string };
 
+    const lastMessages = await this.getLastMessages(dto.session_id, jid);
     await connector.wabot.chatModify(
-      { archive: dto.archive, lastMessages: [] },
+      { archive: dto.archive, lastMessages },
       jid,
     );
     return { success: true };
@@ -1036,7 +1094,8 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
       dto.isGroup,
     )) as { connector: BaileysConnector; jid: string };
 
-    await connector.wabot.chatModify({ delete: true, lastMessages: [] }, jid);
+    const lastMessages = await this.getLastMessages(dto.session_id, jid);
+    await connector.wabot.chatModify({ delete: true, lastMessages }, jid);
     return { success: true };
   }
 
@@ -1059,23 +1118,20 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
       };
     }
 
-    let profile_picture_url: string | null = null;
-    try {
-      profile_picture_url =
-        (await connector.wabot.profilePictureUrl(jid, 'image')) ?? null;
-    } catch {
-      // privasi kontak membatasi akses foto profil
-    }
+    const [picResult, statusResult] = await Promise.allSettled([
+      connector.wabot.profilePictureUrl(jid, 'image'),
+      connector.wabot.fetchStatus(jid),
+    ]);
+
+    const profile_picture_url =
+      picResult.status === 'fulfilled' ? (picResult.value ?? null) : null;
 
     let about: string | null = null;
-    try {
-      const result = await connector.wabot.fetchStatus(jid);
-      const statusEntry = result?.[0] as
+    if (statusResult.status === 'fulfilled') {
+      const statusEntry = statusResult.value?.[0] as
         | { status?: { status?: string } }
         | undefined;
       about = statusEntry?.status?.status ?? null;
-    } catch {
-      // gagal ambil status, lanjut tanpa about
     }
 
     // Baileys tidak punya contact store, jadi nama simpanan tidak bisa diambil

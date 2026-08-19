@@ -15,7 +15,9 @@ import {
   SendReactionDto,
   DeleteMessageDto,
 } from './dto';
+import { SessionScoped } from 'src/auth/session-scoped.decorator';
 
+@SessionScoped()
 @Controller('send')
 export class MessagesController {
   constructor(private readonly message: MessagesService) {}

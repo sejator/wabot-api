@@ -1,6 +1,8 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ContactsService } from './contacts.service';
+import { SessionScoped } from 'src/auth/session-scoped.decorator';
 
+@SessionScoped()
 @Controller('contacts')
 export class ContactsController {
   constructor(private readonly contacts: ContactsService) {}

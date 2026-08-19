@@ -74,12 +74,17 @@ export class WebhookService {
     await this.prisma.failedWebhook.delete({ where: { id } });
   }
 
-  /** Kirim webhook status pesan (sent/delivered/read/failed) */
+  /**
+   * Kirim webhook status pesan (sent/delivered/read/failed). Kalau caller
+   * sudah punya `attributes` di memori (mis. dari connector), oper langsung
+   * lewat parameter ketiga supaya tidak perlu query session lagi ke DB.
+   */
   async statusMessage(
     event: MessageEvent,
     payload: MessagePayload,
+    attributes?: SessionAttributes,
   ): Promise<void> {
-    await this.webhookServerAdmin(event, payload);
+    await this.webhookServerAdmin(event, payload, attributes);
   }
 
   async incomingMessage(
@@ -150,16 +155,22 @@ export class WebhookService {
     }
   }
 
-  /** Kirim webhook ke attributes.webhook_url session (semua event) */
+  /**
+   * Kirim webhook ke attributes.webhook_url session (semua event). Kalau
+   * `attributes` tidak dioper (caller belum punya di memori), fetch dari DB.
+   */
   async webhookServerAdmin(
     event: SessionEvent | MessageEvent,
     payload: SessionPayload | MessagePayload,
+    attributes?: SessionAttributes,
   ): Promise<void> {
-    const session = await this.prisma.session.findUnique({
-      where: { id: payload.session_id },
-      select: { attributes: true },
-    });
-    const attributes = session?.attributes as SessionAttributes | undefined;
+    if (!attributes) {
+      const session = await this.prisma.session.findUnique({
+        where: { id: payload.session_id },
+        select: { attributes: true },
+      });
+      attributes = session?.attributes as SessionAttributes | undefined;
+    }
 
     const webhookUrl = attributes?.webhook_url;
     if (!webhookUrl) return;

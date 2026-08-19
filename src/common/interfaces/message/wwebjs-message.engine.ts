@@ -199,7 +199,9 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim dokumen: ${errorMsg}`);
@@ -227,7 +229,9 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -315,7 +319,9 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim dokumen: ${errorMsg}`);
@@ -343,7 +349,9 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -437,7 +445,9 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim dokumen: ${errorMsg}`);
@@ -465,7 +475,9 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -560,7 +572,9 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim dokumen: ${errorMsg}`);
@@ -588,7 +602,9 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -663,7 +679,9 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim lokasi: ${errorMsg}`);
@@ -691,7 +709,9 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -765,7 +785,9 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim kontak: ${errorMsg}`);
@@ -793,7 +815,9 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -866,7 +890,9 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         is_webhook_success: true,
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
       this.logger.error(`Gagal kirim stiker: ${errorMsg}`);
@@ -894,7 +920,9 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+      this.webhook
+        .statusMessage('message.updated', payload, connector.sessionAttributes)
+        .catch(() => {});
     }
   }
 
@@ -1018,19 +1046,15 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
 
     const contact = await connector.wabot.getContactById(jid);
 
-    let profile_picture_url: string | null = null;
-    try {
-      profile_picture_url = (await contact.getProfilePicUrl()) ?? null;
-    } catch {
-      // privasi kontak membatasi akses foto profil
-    }
+    const [picResult, aboutResult] = await Promise.allSettled([
+      contact.getProfilePicUrl(),
+      contact.getAbout(),
+    ]);
 
-    let about: string | null = null;
-    try {
-      about = (await contact.getAbout()) ?? null;
-    } catch {
-      // gagal ambil status, lanjut tanpa about
-    }
+    const profile_picture_url =
+      picResult.status === 'fulfilled' ? (picResult.value ?? null) : null;
+    const about =
+      aboutResult.status === 'fulfilled' ? (aboutResult.value ?? null) : null;
 
     return {
       phone,

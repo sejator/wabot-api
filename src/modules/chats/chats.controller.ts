@@ -1,7 +1,9 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import { ChatsService } from './chats.service';
 import { DeleteChatDto, ArchiveChatDto, PinChatDto } from './dto';
+import { SessionScoped } from 'src/auth/session-scoped.decorator';
 
+@SessionScoped()
 @Controller('chats')
 export class ChatsController {
   constructor(private readonly chats: ChatsService) {}

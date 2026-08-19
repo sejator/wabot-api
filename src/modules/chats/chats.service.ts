@@ -5,6 +5,7 @@ import { WWebJSMessageEngine } from 'src/common/interfaces/message/wwebjs-messag
 import { WppConnectMessageEngine } from 'src/common/interfaces/message/wppconnect-message.engine';
 import { Connector } from 'src/common/types/session.type';
 import { ConnectorRegistry } from 'src/common/interfaces/engines/connector-registry.service';
+import { dispatchByEngine } from 'src/common/interfaces/engines/engine-dispatcher.util';
 
 @Injectable()
 export class ChatsService {
@@ -16,56 +17,29 @@ export class ChatsService {
   ) {}
 
   async archiveChat(dto: ArchiveChatDto) {
-    const connector = this.getConnectorOrThrow(dto.session_id);
-    return this.executeWithEngine(connector, dto, {
-      baileys: (d) => this.baileysMessage.archiveChat(d),
-      wwebjs: (d) => this.wwebjsMessage.archiveChat(d),
-      wppconnect: (d) => this.wppconnectMessage.archiveChat(d),
+    const connector = this.connectorRegistry.getOrThrow(dto.session_id);
+    return dispatchByEngine(connector, {
+      baileys: () => this.baileysMessage.archiveChat(dto),
+      wwebjs: () => this.wwebjsMessage.archiveChat(dto),
+      wppconnect: () => this.wppconnectMessage.archiveChat(dto),
     });
   }
 
   async pinChat(dto: PinChatDto) {
-    const connector = this.getConnectorOrThrow(dto.session_id);
-    return this.executeWithEngine(connector, dto, {
-      baileys: (d) => this.baileysMessage.pinChat(d),
-      wwebjs: (d) => this.wwebjsMessage.pinChat(d),
-      wppconnect: (d) => this.wppconnectMessage.pinChat(d),
+    const connector = this.connectorRegistry.getOrThrow(dto.session_id);
+    return dispatchByEngine(connector, {
+      baileys: () => this.baileysMessage.pinChat(dto),
+      wwebjs: () => this.wwebjsMessage.pinChat(dto),
+      wppconnect: () => this.wppconnectMessage.pinChat(dto),
     });
   }
 
   async deleteChat(dto: DeleteChatDto) {
-    const connector = this.getConnectorOrThrow(dto.session_id);
-    return this.executeWithEngine(connector, dto, {
-      baileys: (d) => this.baileysMessage.deleteChat(d),
-      wwebjs: (d) => this.wwebjsMessage.deleteChat(d),
-      wppconnect: (d) => this.wppconnectMessage.deleteChat(d),
+    const connector = this.connectorRegistry.getOrThrow(dto.session_id);
+    return dispatchByEngine(connector, {
+      baileys: () => this.baileysMessage.deleteChat(dto),
+      wwebjs: () => this.wwebjsMessage.deleteChat(dto),
+      wppconnect: () => this.wppconnectMessage.deleteChat(dto),
     });
-  }
-
-  private async executeWithEngine<TDto, TResult>(
-    connector: Connector,
-    dto: TDto,
-    executor: {
-      baileys: (dto: TDto) => Promise<TResult>;
-      wwebjs: (dto: TDto) => Promise<TResult>;
-      wppconnect: (dto: TDto) => Promise<TResult>;
-    },
-  ): Promise<TResult> {
-    switch (connector.engine) {
-      case 'baileys':
-        return executor.baileys(dto);
-      case 'wwebjs':
-        return executor.wwebjs(dto);
-      case 'wppconnect':
-        return executor.wppconnect(dto);
-      default:
-        throw new Error('Engine tidak dikenali');
-    }
-  }
-
-  private getConnectorOrThrow(sessionId: string): Connector {
-    const connector = this.connectorRegistry.get(sessionId);
-    if (!connector) throw new Error('Session tidak ditemukan');
-    return connector;
   }
 }

@@ -136,8 +136,10 @@ export class SessionsService implements OnModuleInit {
     const attributes = (session.attributes as SessionAttributes) || {};
     if (attributes.quota === null || attributes.quota === undefined) return;
 
-    // decrement atomik di DB, bukan read-then-write, biar tidak race
-    const updated = await this.prisma.$executeRaw`
+    // decrement atomik di DB + RETURNING, biar tidak race dan tidak perlu re-fetch
+    const updated = await this.prisma.$queryRaw<
+      { attributes: SessionAttributes }[]
+    >`
       UPDATE sessions
       SET attributes = jsonb_set(
         attributes,
@@ -146,20 +148,16 @@ export class SessionsService implements OnModuleInit {
       )
       WHERE id = ${session_id}
         AND (attributes->>'quota')::int > 0
+      RETURNING attributes
     `;
 
-    if (updated === 0) {
+    if (updated.length === 0) {
       throw new ForbiddenException('Kuota pengiriman pesan sudah habis');
     }
 
     const connector = this.connectorRegistry.get(session_id);
     if (connector) {
-      const fresh = await this.prisma.session.findUnique({
-        where: { id: session_id },
-        select: { attributes: true },
-      });
-      if (fresh)
-        connector.sessionAttributes = fresh.attributes as SessionAttributes;
+      connector.sessionAttributes = updated[0].attributes;
     }
   }
 
