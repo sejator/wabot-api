@@ -1,4 +1,6 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from 'src/modules/redis/redis.module';
 import { wabot } from 'src/common/events/wabot.events';
 import { SessionPayload } from 'src/common/types/wabot-event.types';
 
@@ -8,23 +10,37 @@ export interface CachedQr {
   generatedAt: Date;
 }
 
+const KEY_PREFIX = 'qr:';
+
 /**
- * Menyimpan QR code terakhir yang di-generate per session secara in-memory,
- * supaya bisa diambil ulang lewat REST (GET) tanpa perlu memicu connect() baru
- * dan tanpa WebSocket. QR bersifat transient, jadi tidak disimpan ke DB.
+ * Menyimpan QR code terakhir yang di-generate per session di Redis (bukan
+ * in-memory), supaya:
+ * - bisa diambil ulang lewat REST (GET) tanpa perlu memicu connect() baru,
+ * - tetap konsisten kalau aplikasi jalan di lebih dari satu instance/replica
+ *   (connect() di instance A tetap bisa dibaca lewat GET di instance B),
+ * - otomatis kedaluwarsa (TTL) tanpa perlu sweep manual.
  */
 @Injectable()
 export class QrCacheService implements OnModuleInit {
-  private readonly cache = new Map<string, CachedQr>();
+  constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis) {}
+
+  private key(sessionId: string): string {
+    return `${KEY_PREFIX}${sessionId}`;
+  }
 
   onModuleInit() {
     wabot.on('session.qr_generated', (payload: SessionPayload) => {
       if (!payload.qrCodeUrl) return;
-      this.cache.set(payload.session_id, {
+      const timeout = payload.timeout ?? 60;
+      const value: CachedQr = {
         qrCodeUrl: payload.qrCodeUrl,
-        timeout: payload.timeout ?? 60,
+        timeout,
         generatedAt: new Date(),
-      });
+      };
+
+      this.redis
+        .set(this.key(payload.session_id), JSON.stringify(value), 'EX', timeout)
+        .catch(() => {});
     });
 
     const clearEvents = [
@@ -35,12 +51,16 @@ export class QrCacheService implements OnModuleInit {
 
     clearEvents.forEach((event) => {
       wabot.on(event, (payload: SessionPayload) => {
-        this.cache.delete(payload.session_id);
+        this.redis.del(this.key(payload.session_id)).catch(() => {});
       });
     });
   }
 
-  get(sessionId: string): CachedQr | null {
-    return this.cache.get(sessionId) ?? null;
+  async get(sessionId: string): Promise<CachedQr | null> {
+    const raw = await this.redis.get(this.key(sessionId));
+    if (!raw) return null;
+
+    const parsed = JSON.parse(raw) as CachedQr;
+    return { ...parsed, generatedAt: new Date(parsed.generatedAt) };
   }
 }

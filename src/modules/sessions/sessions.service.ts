@@ -103,7 +103,7 @@ export class SessionsService implements OnModuleInit {
       );
     }
 
-    const cached = this.qrCache.get(session_id);
+    const cached = await this.qrCache.get(session_id);
     if (!cached) {
       throw new NotFoundException(
         'QR belum tersedia, panggil endpoint connect terlebih dahulu',
