@@ -100,7 +100,9 @@ export class AuthMiddleware implements NestMiddleware {
       ? body.data.map((item) => item.session_id)
       : [body?.session_id ?? (req.query.session_id as string | undefined)];
 
-    const authorized = sessionIds.every((id) => id === session.id);
+    // fail closed: array kosong tidak boleh dianggap "authorized" (vacuous truth pada .every())
+    const authorized =
+      sessionIds.length > 0 && sessionIds.every((id) => id === session.id);
     if (!authorized) {
       this.logger.warn(
         `Session API key untuk ${session.id} dipakai untuk session_id lain: ${sessionIds.join(', ')}`,

@@ -23,6 +23,7 @@ import { QrCacheService } from './qr-cache.service';
 import {
   generateApiKey,
   generateWebhookSecret,
+  AuthStateDecryptionError,
 } from 'src/common/utils/crypto.util';
 
 /**
@@ -316,8 +317,17 @@ export class SessionsService implements OnModuleInit {
         }
         const engine = this.engineRegistry.get(s.engine ?? 'baileys');
         await engine.connect(s);
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
       } catch (err) {
+        if (err instanceof AuthStateDecryptionError) {
+          // masalah konfigurasi (AUTH_STATE_ENCRYPTION_KEY hilang/berubah/data corrupt),
+          // BUKAN sesi WA yang invalid — jangan hapus auth_state, biar bisa dipulihkan
+          // begitu key yang benar dipasang kembali.
+          this.logger.error(
+            `Session [${s.name}] gagal didekripsi (cek AUTH_STATE_ENCRYPTION_KEY): ${err.message}`,
+          );
+          continue;
+        }
+
         // jika gagal login karena auth invalid, tandai disconnected
         await this.prisma.session.update({
           where: { id: s.id },

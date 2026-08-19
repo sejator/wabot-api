@@ -19,6 +19,20 @@ interface EncryptedEnvelope {
   data: string;
 }
 
+/**
+ * Error khusus untuk kegagalan dekripsi auth_state (key hilang/invalid/data corrupt).
+ * Dipisahkan dari Error biasa supaya caller (reconnectOnStartup) bisa membedakan
+ * "auth state tidak bisa dibaca karena masalah konfigurasi" dari "sesi WA memang
+ * sudah invalid/logout" — keduanya butuh penanganan yang sangat berbeda:
+ * yang pertama TIDAK BOLEH menghapus auth_state, yang kedua boleh.
+ */
+export class AuthStateDecryptionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AuthStateDecryptionError';
+  }
+}
+
 let warnedMissingKey = false;
 
 function getKey(): Buffer | null {
@@ -71,17 +85,24 @@ export function encryptForStorage(value: unknown): unknown {
 }
 
 /**
+ * Generate token acak (hex) untuk keperluan API key/webhook secret.
+ */
+export function generateRandomToken(bytes = 24): string {
+  return crypto.randomBytes(bytes).toString('hex');
+}
+
+/**
  * Generate API key acak untuk autentikasi endpoint /send/* per-session.
  */
 export function generateApiKey(): string {
-  return crypto.randomBytes(24).toString('hex');
+  return generateRandomToken();
 }
 
 /**
  * Generate secret acak untuk signature HMAC webhook per-session.
  */
 export function generateWebhookSecret(): string {
-  return crypto.randomBytes(24).toString('hex');
+  return generateRandomToken();
 }
 
 export function decryptFromStorage(value: unknown): unknown {
@@ -89,22 +110,29 @@ export function decryptFromStorage(value: unknown): unknown {
 
   const key = getKey();
   if (!key) {
-    throw new Error(
+    throw new AuthStateDecryptionError(
       'Data auth state terenkripsi ditemukan tapi AUTH_STATE_ENCRYPTION_KEY tidak diset/tidak valid.',
     );
   }
 
-  const decipher = crypto.createDecipheriv(
-    ALGORITHM,
-    key,
-    Buffer.from(value.iv, 'base64'),
-  );
-  decipher.setAuthTag(Buffer.from(value.tag, 'base64'));
+  try {
+    const decipher = crypto.createDecipheriv(
+      ALGORITHM,
+      key,
+      Buffer.from(value.iv, 'base64'),
+    );
+    decipher.setAuthTag(Buffer.from(value.tag, 'base64'));
 
-  const decrypted = Buffer.concat([
-    decipher.update(Buffer.from(value.data, 'base64')),
-    decipher.final(),
-  ]);
+    const decrypted = Buffer.concat([
+      decipher.update(Buffer.from(value.data, 'base64')),
+      decipher.final(),
+    ]);
 
-  return JSON.parse(decrypted.toString('utf8')) as unknown;
+    return JSON.parse(decrypted.toString('utf8')) as unknown;
+  } catch (err) {
+    // key salah/berbeda dari saat enkripsi, atau data corrupt — bukan berarti sesi WA invalid
+    throw new AuthStateDecryptionError(
+      `Gagal mendekripsi auth state: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
 }
