@@ -20,6 +20,7 @@ import { DisconnectReason } from 'baileys';
 import { Boom } from '@hapi/boom';
 import { SessionsService } from 'src/modules/sessions/sessions.service';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { sanitizeMessage } from 'src/common/utils/message.util';
 
 @Injectable()
 export class MessagesService {
@@ -41,7 +42,7 @@ export class MessagesService {
       skip: offset,
     });
 
-    return messages.map((m) => this.baileysMessage.getSanitizedMessage(m));
+    return messages.map((m) => sanitizeMessage(m));
   }
 
   /** Ambil status satu pesan berdasarkan ID (diverifikasi milik session tsb) */
@@ -51,7 +52,7 @@ export class MessagesService {
     });
     if (!message) throw new NotFoundException('Message not found');
 
-    return this.baileysMessage.getSanitizedMessage(message);
+    return sanitizeMessage(message);
   }
 
   /** Kirim pesan teks */

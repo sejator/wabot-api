@@ -69,12 +69,11 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
     messageId?: string,
     isGroup = false,
   ): Promise<{ success: boolean }> {
-    const { connector, jid } = await this.verifyJid(sessionId, phone, isGroup);
-    if (!connector) throw new NotFoundException('Session not connected');
-    if (!jid)
-      throw new NotFoundException(
-        `Nomor tidak terdaftar di WhatsApp : ${phone}`,
-      );
+    const { connector, jid } = (await this.requireConnectorAndJid(
+      sessionId,
+      phone,
+      isGroup,
+    )) as { connector: WppConnectConnector; jid: string };
 
     await connector.wabot.sendSeen(jid);
     return { success: true };
@@ -596,16 +595,11 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
    * @returns Pesan yang berhasil dikirim
    */
   async sendLocation(dto: CreateLocationMessageDto) {
-    const { connector, jid } = await this.verifyJid(
+    const { connector, jid } = (await this.requireConnectorAndJid(
       dto.session_id,
       dto.phone,
       dto.isGroup,
-    );
-    if (!connector) throw new NotFoundException('Session not connected');
-    if (!jid)
-      throw new NotFoundException(
-        `Nomor tidak terdaftar di WhatsApp : ${dto.phone}`,
-      );
+    )) as { connector: WppConnectConnector; jid: string };
 
     const message = await this.prisma.message.create({
       data: {
@@ -710,16 +704,11 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
    * @returns Pesan yang berhasil dikirim
    */
   async sendContact(dto: CreateContactMessageDto) {
-    const { connector, jid } = await this.verifyJid(
+    const { connector, jid } = (await this.requireConnectorAndJid(
       dto.session_id,
       dto.phone,
       dto.isGroup,
-    );
-    if (!connector) throw new NotFoundException('Session not connected');
-    if (!jid)
-      throw new NotFoundException(
-        `Nomor tidak terdaftar di WhatsApp : ${dto.phone}`,
-      );
+    )) as { connector: WppConnectConnector; jid: string };
 
     const message = await this.prisma.message.create({
       data: {

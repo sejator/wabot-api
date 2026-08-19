@@ -1,8 +1,10 @@
+import { NotFoundException } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
 import { Message } from 'generated/prisma';
 import { Connector } from 'src/common/types/session.type';
 import { ConnectorRegistry } from '../engines/connector-registry.service';
+import { sanitizeMessage } from 'src/common/utils/message.util';
 
 export abstract class AbstractMessageEngine {
   protected readonly logger: FileLoggerService;
@@ -49,6 +51,26 @@ export abstract class AbstractMessageEngine {
   ): Promise<{ connector: Connector | null; jid: string | null }>;
 
   /**
+   * Verifikasi JID lalu lempar NotFoundException kalau session tidak connect
+   * atau nomor tidak terdaftar di WhatsApp. Dipakai bersama oleh sendSeen/
+   * sendLocation/sendContact supaya guard-nya tidak diulang di tiap engine.
+   */
+  protected async requireConnectorAndJid(
+    sessionId: string,
+    phone: string,
+    isGroup = false,
+  ): Promise<{ connector: Connector; jid: string }> {
+    const { connector, jid } = await this.verifyJid(sessionId, phone, isGroup);
+    if (!connector) throw new NotFoundException('Session not connected');
+    if (!jid) {
+      throw new NotFoundException(
+        `Nomor tidak terdaftar di WhatsApp : ${phone}`,
+      );
+    }
+    return { connector, jid };
+  }
+
+  /**
    * Ambil connector aktif
    * @param sessionId ID sesi
    * @returns Connector yang terhubung
@@ -65,8 +87,6 @@ export abstract class AbstractMessageEngine {
    * Hapus field sensitif dari message sebelum dikembalikan ke API response
    */
   protected sanitizeMessage(message: Message) {
-    const { id, session_id, to, direction, status, created_at, updated_at } =
-      message;
-    return { id, session_id, to, direction, status, created_at, updated_at };
+    return sanitizeMessage(message);
   }
 }
