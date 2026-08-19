@@ -136,29 +136,39 @@ export class SessionsService implements OnModuleInit {
   async consumeQuota(session_id: string): Promise<void> {
     const session = await this.prisma.session.findUnique({
       where: { id: session_id },
+      select: { attributes: true },
     });
     if (!session) throw new NotFoundException('Session not found');
 
     const attributes = (session.attributes as SessionAttributes) || {};
     if (attributes.quota === null || attributes.quota === undefined) return;
 
-    if (attributes.quota <= 0) {
+    // Decrement atomik di level DB (bukan read-then-write) supaya beberapa
+    // request bersamaan tidak bisa sama-sama lolos cek quota > 0 sebelum
+    // salah satu sempat menulis hasil decrement-nya (race/TOCTOU).
+    const updated = await this.prisma.$executeRaw`
+      UPDATE sessions
+      SET attributes = jsonb_set(
+        attributes,
+        '{quota}',
+        to_jsonb((attributes->>'quota')::int - 1)
+      )
+      WHERE id = ${session_id}
+        AND (attributes->>'quota')::int > 0
+    `;
+
+    if (updated === 0) {
       throw new ForbiddenException('Kuota pengiriman pesan sudah habis');
     }
 
-    const newAttributes: SessionAttributes = {
-      ...attributes,
-      quota: attributes.quota - 1,
-    };
-
-    await this.prisma.session.update({
-      where: { id: session_id },
-      data: { attributes: newAttributes as unknown as Prisma.InputJsonValue },
-    });
-
     const connector = this.connectorRegistry.get(session_id);
     if (connector) {
-      connector.sessionAttributes = newAttributes;
+      const fresh = await this.prisma.session.findUnique({
+        where: { id: session_id },
+        select: { attributes: true },
+      });
+      if (fresh)
+        connector.sessionAttributes = fresh.attributes as SessionAttributes;
     }
   }
 
@@ -177,38 +187,49 @@ export class SessionsService implements OnModuleInit {
     }
 
     try {
-      const attributesForUpdate = dto.attributes
-        ? (dto.attributes as unknown as Prisma.InputJsonValue)
-        : Prisma.DbNull;
-
       const existing = await this.prisma.session.findUnique({
         where: { name: dto.name },
+        select: { attributes: true },
+      });
+      const existingAttributes =
+        (existing?.attributes as SessionAttributes) || {};
+
+      // merge (bukan replace total) supaya field seperti webhook_secret yang
+      // sudah pernah di-generate tidak hilang kalau client update session
+      // tanpa menyertakannya lagi.
+      const mergedAttributes: SessionAttributes = {
+        ...existingAttributes,
+        ...dto.attributes,
+        webhook_secret:
+          dto.attributes?.webhook_secret ||
+          existingAttributes.webhook_secret ||
+          generateWebhookSecret(),
+      };
+
+      const session = await this.prisma.session.upsert({
+        where: { name: dto.name },
+        update: {
+          engine: dto.engine,
+          attributes: mergedAttributes as unknown as Prisma.InputJsonValue,
+        },
+        create: {
+          name: dto.name,
+          engine: dto.engine,
+          attributes: mergedAttributes as unknown as Prisma.InputJsonValue,
+          api_key: generateApiKey(),
+        },
       });
 
-      const session = existing
-        ? await this.prisma.session.update({
-            where: { id: existing.id },
-            data: { engine: dto.engine, attributes: attributesForUpdate },
-          })
-        : await this.prisma.session.create({
-            data: {
-              name: dto.name,
-              engine: dto.engine,
-              // webhook_secret di-generate otomatis kalau client tidak mengirimnya,
-              // supaya tidak pernah fallback ke secret statis saat sign HMAC.
-              attributes: {
-                ...dto.attributes,
-                webhook_secret:
-                  dto.attributes?.webhook_secret || generateWebhookSecret(),
-              } as unknown as Prisma.InputJsonValue,
-              api_key: generateApiKey(),
-            },
-          });
+      // created_at === updated_at persis hanya terjadi tepat setelah row dibuat
+      // (@updatedAt selalu mengubah updated_at di setiap update()), jadi aman
+      // dipakai sebagai penanda "baru dibuat" tanpa query tambahan/race.
+      const isNew =
+        session.created_at.getTime() === session.updated_at.getTime();
 
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { auth_state, api_key, ...sessionSafe } = session;
       // api_key hanya ditampilkan sekali saat session baru dibuat
-      return existing ? sessionSafe : { ...sessionSafe, api_key };
+      return isNew ? { ...sessionSafe, api_key } : sessionSafe;
     } catch (error) {
       console.error('Error saat create/update session:', error);
       throw new InternalServerErrorException('Internal server error');
