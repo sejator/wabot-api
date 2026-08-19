@@ -17,12 +17,8 @@ class SessionAttributesDto {
   message_delay?: number;
 
   @IsOptional()
-  @IsUrl({}, { message: 'webhook_incoming harus berupa URL yang valid' })
-  webhook_incoming?: string;
-
-  @IsOptional()
-  @IsUrl({}, { message: 'webhook_status harus berupa URL yang valid' })
-  webhook_status?: string;
+  @IsUrl({}, { message: 'webhook_url harus berupa URL yang valid' })
+  webhook_url?: string;
 
   @IsOptional()
   @IsString({ message: 'webhook_secret harus berupa string' })

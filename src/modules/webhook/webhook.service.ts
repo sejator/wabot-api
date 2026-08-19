@@ -37,12 +37,7 @@ export class WebhookService {
     });
   }
 
-  /**
-   * Retry manual satu webhook dari dead-letter: masukkan lagi ke antrian,
-   * lalu hapus dari failed_webhooks kalau berhasil dimasukkan.
-   * Secret diambil ulang dari sumbernya saat ini (session.webhook_secret atau
-   * PRIVATE_KEY_SERVER_ADMIN), bukan disimpan di tabel dead-letter.
-   */
+  /** Retry manual webhook dari dead-letter */
   async retryFailedWebhook(id: string): Promise<void> {
     const failed = await this.prisma.failedWebhook.findUnique({
       where: { id },
@@ -53,21 +48,16 @@ export class WebhookService {
       | MessagePayload
       | SessionPayload;
 
-    let secret: string | undefined;
-    if (failed.is_admin) {
-      secret = process.env.PRIVATE_KEY_SERVER_ADMIN;
-    } else {
-      const session = await this.prisma.session.findUnique({
-        where: { id: payload.session_id },
-        select: { attributes: true },
-      });
-      secret = (session?.attributes as SessionAttributes | undefined)
-        ?.webhook_secret;
-    }
+    const session = await this.prisma.session.findUnique({
+      where: { id: payload.session_id },
+      select: { attributes: true },
+    });
+    const secret = (session?.attributes as SessionAttributes | undefined)
+      ?.webhook_secret;
 
     if (!secret) {
       throw new BadRequestException(
-        'Secret webhook tidak tersedia saat ini (session/admin key belum diset), tidak bisa retry',
+        'Secret webhook tidak tersedia (session.webhook_secret belum diset), tidak bisa retry',
       );
     }
 
@@ -84,38 +74,12 @@ export class WebhookService {
     await this.prisma.failedWebhook.delete({ where: { id } });
   }
 
-  /**
-   * Kirim webhook status pesan (sent, delivered, failed)
-   * @param event Jenis event (message_update)
-   * @param payload Data pesan (id, to, from, body, status, timestamp, dll)
-   */
+  /** Kirim webhook status pesan (sent/delivered/read/failed) */
   async statusMessage(
     event: MessageEvent,
-    attributes: SessionAttributes | undefined,
     payload: MessagePayload,
   ): Promise<void> {
-    // kirim ke server admin
-    this.webhookServerAdmin(event, payload).catch(() => {});
-
-    // kirim ke webhook device (jika url webhook diisi)
-    if (!attributes?.webhook_status) return;
-
-    if (!attributes.webhook_secret) {
-      this.logger.warn(
-        `webhook_secret belum diset untuk session, webhook status dibatalkan: ${payload.session_id}`,
-      );
-      return;
-    }
-
-    // masukkan ke antrian webhook
-    await this.queue.enqueue({
-      url: attributes.webhook_status,
-      secret: attributes.webhook_secret,
-      event,
-      payload,
-      isAdmin: false,
-      createdAt: Date.now(),
-    });
+    await this.webhookServerAdmin(event, payload);
   }
 
   async incomingMessage(
@@ -123,16 +87,13 @@ export class WebhookService {
     sessionId: string,
     payload: SessionPayload | MessagePayload,
   ): Promise<string | undefined> {
-    // ambil session attributes
     const session = await this.prisma.session.findUnique({
       where: { id: sessionId },
       select: { attributes: true },
     });
     const attributes = session?.attributes as SessionAttributes;
-    // kalau url webhook kosong, langsung return
-    if (!attributes?.webhook_incoming) return;
+    if (!attributes?.webhook_url) return;
 
-    // cek kuota sebelum kirim webhook
     if (attributes.quota === 0) {
       this.logger.warn(`[QUOTA] Session ${sessionId} kuota habis`);
       return undefined;
@@ -154,7 +115,7 @@ export class WebhookService {
     try {
       const response = await firstValueFrom(
         this.httpService.post(
-          attributes.webhook_incoming,
+          attributes.webhook_url,
           { data: payload },
           {
             headers: {
@@ -172,17 +133,16 @@ export class WebhookService {
       const body = response.data as { success: boolean; message: string };
       if (!body.success) {
         this.logger.error(
-          `[DEVICE] Incoming -> ${attributes.webhook_incoming} gagal untuk session ${sessionId}: ${response.data}`,
+          `[DEVICE] Incoming -> ${attributes.webhook_url} gagal untuk session ${sessionId}: ${response.data}`,
         );
         return undefined;
       }
 
-      // Berhasil, kembalikan pesan dari webhook
       return body.message;
     } catch (error) {
       const err = error as AxiosError;
       this.logger.error(
-        `[DEVICE] Incoming -> ${attributes.webhook_incoming} gagal untuk session ${sessionId}: ${
+        `[DEVICE] Incoming -> ${attributes.webhook_url} gagal untuk session ${sessionId}: ${
           err.response?.status || err.message
         }`,
       );
@@ -190,22 +150,28 @@ export class WebhookService {
     }
   }
 
+  /** Kirim webhook ke attributes.webhook_url session (semua event) */
   async webhookServerAdmin(
     event: SessionEvent | MessageEvent,
     payload: SessionPayload | MessagePayload,
   ): Promise<void> {
-    const webhookUrl = process.env.WEBHOOK_URL_ADMIN;
+    const session = await this.prisma.session.findUnique({
+      where: { id: payload.session_id },
+      select: { attributes: true },
+    });
+    const attributes = session?.attributes as SessionAttributes | undefined;
+
+    const webhookUrl = attributes?.webhook_url;
     if (!webhookUrl) return;
 
-    const secret = process.env.PRIVATE_KEY_SERVER_ADMIN;
+    const secret = attributes?.webhook_secret;
     if (!secret) {
       this.logger.warn(
-        'PRIVATE_KEY_SERVER_ADMIN belum diset, webhook admin dibatalkan',
+        `webhook_secret belum diset, webhook admin dibatalkan untuk session ${payload.session_id}`,
       );
       return;
     }
 
-    // masukkan ke antrian webhook
     await this.queue.enqueue({
       url: webhookUrl,
       secret,

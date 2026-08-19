@@ -50,11 +50,7 @@ export abstract class AbstractMessageEngine {
     isGroup?: boolean,
   ): Promise<{ connector: Connector | null; jid: string | null }>;
 
-  /**
-   * Verifikasi JID lalu lempar NotFoundException kalau session tidak connect
-   * atau nomor tidak terdaftar di WhatsApp. Dipakai bersama oleh sendSeen/
-   * sendLocation/sendContact supaya guard-nya tidak diulang di tiap engine.
-   */
+  /** Verifikasi JID, lempar NotFoundException kalau session/nomor tidak valid */
   protected async requireConnectorAndJid(
     sessionId: string,
     phone: string,

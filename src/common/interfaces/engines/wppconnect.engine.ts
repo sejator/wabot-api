@@ -193,11 +193,7 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      const connector = this.connectorRegistry.get(session.id);
-
-      this.webhook
-        .statusMessage('message.updated', connector?.sessionAttributes, payload)
-        .catch(() => {});
+      this.webhook.statusMessage('message.updated', payload).catch(() => {});
     } catch (err) {
       this.logger.error(
         `Gagal memperbarui status pesan ${session.id} : ${stringifyError(err)}`,
@@ -263,7 +259,7 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
   async connect(session: Session): Promise<SessionPayload> {
     const sessionId = session.id;
     const sessionName = session.name;
-    const folderNameToken = process.env.WWEBJS_SESSION_PATH || './.wabot_auth';
+    const folderNameToken = process.env.WABOT_SESSION_PATH || './.wabot_auth';
 
     const initializeClient = async (
       session: Session,

@@ -293,15 +293,7 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
           updated_at: formatDateTime(message.updated_at),
         } as MessagePayload;
 
-        const connector = this.connectorRegistry.get(sessionId);
-
-        this.webhook
-          .statusMessage(
-            'message.updated',
-            connector?.sessionAttributes,
-            payload,
-          )
-          .catch(() => {});
+        this.webhook.statusMessage('message.updated', payload).catch(() => {});
       } catch (error) {
         this.logger.error(
           `Gagal memperbarui status pesan ${messageId} : ${error}`,
@@ -321,10 +313,10 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
       deviceName: `SendNotif v${versionInfo}`,
       authStrategy: new WWebJS.LocalAuth({
         clientId: sessionId,
-        dataPath: process.env.WWEBJS_SESSION_PATH || './.wabot_auth',
+        dataPath: process.env.WABOT_SESSION_PATH || './.wabot_auth',
       }),
       puppeteer: {
-        headless: process.env.WWEBJS_PUPPETEER_HEADLESS !== 'false',
+        headless: process.env.WABOT_PUPPETEER_HEADLESS !== 'false',
         args: ['--no-sandbox', '--disable-setuid-sandbox'],
       },
     });
@@ -631,7 +623,7 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
     const fs = await import('fs/promises');
 
     const sessionPath = path.join(
-      process.env.WWEBJS_SESSION_PATH || './.wabot_auth',
+      process.env.WABOT_SESSION_PATH || './.wabot_auth',
       `session-${sessionId}`,
     );
     try {

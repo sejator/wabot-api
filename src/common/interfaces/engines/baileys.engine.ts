@@ -488,14 +488,8 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
               updated_at: formatDateTime(message.updated_at),
             } as MessagePayload;
 
-            const connector = this.connectorRegistry.get(session.id);
-
             this.webhook
-              .statusMessage(
-                'message.updated',
-                connector?.sessionAttributes,
-                payload,
-              )
+              .statusMessage('message.updated', payload)
               .catch(() => {});
           } catch (err) {
             this.logger.error(

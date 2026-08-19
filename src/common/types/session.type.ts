@@ -8,9 +8,8 @@ export type EngineType = (typeof EngineTypes)[number];
 
 export interface SessionAttributes {
   message_delay?: number;
-  webhook_incoming?: string;
-  webhook_status?: string;
-  webhook_secret?: string;
+  webhook_url?: string;
+  webhook_secret?: string; // dipakai untuk sign HMAC webhook_url
   quota?: number | null; // null = unlimited
 }
 
