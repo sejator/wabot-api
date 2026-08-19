@@ -41,6 +41,9 @@ async function bootstrap() {
     .addApiKey({ type: 'apiKey', name: 'X-Api-Key', in: 'header' }, 'X-Api-Key')
     .build();
   const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
+  // wajibkan skema X-Api-Key di semua endpoint, kalau tidak Swagger UI
+  // nyimpen value di dialog Authorize tapi tidak pernah nempelin headernya
+  swaggerDocument.security = [{ 'X-Api-Key': [] }];
   SwaggerModule.setup('docs', app, swaggerDocument);
 
   await app.listen(PORT);
