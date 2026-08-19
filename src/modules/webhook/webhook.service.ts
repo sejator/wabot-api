@@ -1,5 +1,9 @@
 import { HttpService } from '@nestjs/axios';
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import * as crypto from 'crypto';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -31,6 +35,53 @@ export class WebhookService {
       take: Math.min(limit, 200),
       skip: offset,
     });
+  }
+
+  /**
+   * Retry manual satu webhook dari dead-letter: masukkan lagi ke antrian,
+   * lalu hapus dari failed_webhooks kalau berhasil dimasukkan.
+   * Secret diambil ulang dari sumbernya saat ini (session.webhook_secret atau
+   * PRIVATE_KEY_SERVER_ADMIN), bukan disimpan di tabel dead-letter.
+   */
+  async retryFailedWebhook(id: string): Promise<void> {
+    const failed = await this.prisma.failedWebhook.findUnique({
+      where: { id },
+    });
+    if (!failed) throw new NotFoundException('Failed webhook not found');
+
+    const payload = failed.payload as unknown as
+      | MessagePayload
+      | SessionPayload;
+
+    let secret: string | undefined;
+    if (failed.is_admin) {
+      secret = process.env.PRIVATE_KEY_SERVER_ADMIN;
+    } else {
+      const session = await this.prisma.session.findUnique({
+        where: { id: payload.session_id },
+        select: { attributes: true },
+      });
+      secret = (session?.attributes as SessionAttributes | undefined)
+        ?.webhook_secret;
+    }
+
+    if (!secret) {
+      throw new BadRequestException(
+        'Secret webhook tidak tersedia saat ini (session/admin key belum diset), tidak bisa retry',
+      );
+    }
+
+    await this.queue.enqueue({
+      url: failed.url,
+      secret,
+      event: failed.event as MessageEvent | SessionEvent,
+      payload,
+      isAdmin: failed.is_admin,
+      createdAt: Date.now(),
+      retryCount: 0,
+    });
+
+    await this.prisma.failedWebhook.delete({ where: { id } });
   }
 
   /**
