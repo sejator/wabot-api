@@ -32,6 +32,7 @@ import {
 } from 'src/modules/chats/dto';
 import type { GroupMetadata, GroupParticipant } from 'baileys';
 import { NormalizedGroup } from 'src/common/types/group.type';
+import { ContactInfo } from 'src/common/types/contact.type';
 import { Message } from 'generated/prisma';
 import mime from 'mime';
 import { ConnectorRegistry } from '../engines/connector-registry.service';
@@ -959,11 +960,7 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
     return { success: true };
   }
 
-  /**
-   * Kirim/hapus reaksi emoji ke sebuah pesan. Asumsi target pesan berasal
-   * dari lawan bicara (fromMe: false) karena API ini tidak menyimpan key
-   * pesan masuk secara detail.
-   */
+  /** Kirim/hapus reaksi emoji ke sebuah pesan (bisa pesan masuk atau pesan yang session sendiri kirim) */
   async sendReaction(dto: SendReactionDto): Promise<{ success: boolean }> {
     const { connector, jid } = (await this.requireConnectorAndJid(
       dto.session_id,
@@ -971,10 +968,20 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
       dto.isGroup,
     )) as { connector: BaileysConnector; jid: string };
 
+    // deteksi fromMe dari riwayat: kalau message_id tercatat sebagai pesan outgoing milik kita
+    const ownMessage = await this.prisma.message.findFirst({
+      where: {
+        session_id: dto.session_id,
+        message_id: dto.message_id,
+        direction: 'outgoing',
+      },
+      select: { id: true },
+    });
+
     await connector.wabot.sendMessage(jid, {
       react: {
         text: dto.emoji,
-        key: { remoteJid: jid, id: dto.message_id, fromMe: false },
+        key: { remoteJid: jid, id: dto.message_id, fromMe: !!ownMessage },
       },
     });
     return { success: true };
@@ -1033,34 +1040,46 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
     return { success: true };
   }
 
-  /** Ambil info kontak: foto profil dan status "about" (kalau diizinkan privasi lawan bicara) */
-  async getContactInfo(sessionId: string, phone: string, isGroup = false) {
+  /** Ambil info kontak: foto profil dan status "about" (kalau diizinkan privasinya) */
+  async getContactInfo(
+    sessionId: string,
+    phone: string,
+    isGroup = false,
+  ): Promise<ContactInfo> {
     const { connector, jid } = await this.verifyJid(sessionId, phone, isGroup);
     if (!connector) throw new NotFoundException('Session not connected');
-    if (!jid) return { phone, jid: null, exists: false };
+    if (!jid) {
+      return {
+        phone,
+        jid: null,
+        exists: false,
+        name: null,
+        profile_picture_url: null,
+        about: null,
+      };
+    }
 
-    let profile_picture_url: string | undefined;
+    let profile_picture_url: string | null = null;
     try {
-      profile_picture_url = await connector.wabot.profilePictureUrl(
-        jid,
-        'image',
-      );
+      profile_picture_url =
+        (await connector.wabot.profilePictureUrl(jid, 'image')) ?? null;
     } catch {
       // privasi kontak membatasi akses foto profil
     }
 
-    let about: string | undefined;
+    let about: string | null = null;
     try {
       const result = await connector.wabot.fetchStatus(jid);
       const statusEntry = result?.[0] as
         | { status?: { status?: string } }
         | undefined;
-      about = statusEntry?.status?.status;
+      about = statusEntry?.status?.status ?? null;
     } catch {
       // gagal ambil status, lanjut tanpa about
     }
 
-    return { phone, jid, exists: true, profile_picture_url, about };
+    // Baileys tidak punya contact store, jadi nama simpanan tidak bisa diambil
+    return { phone, jid, exists: true, name: null, profile_picture_url, about };
   }
 
   private normalizeGroup(meta: GroupMetadata): NormalizedGroup {
@@ -1175,9 +1194,16 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
     return { success: true };
   }
 
-  async getGroupInviteLink(sessionId: string, groupId: string) {
+  async getGroupInviteLink(
+    sessionId: string,
+    groupId: string,
+  ): Promise<{ invite_link: string | null }> {
     const connector = this.getConnector(sessionId) as BaileysConnector;
-    const code = await connector.wabot.groupInviteCode(groupId);
-    return { invite_link: code ? `https://chat.whatsapp.com/${code}` : null };
+    try {
+      const code = await connector.wabot.groupInviteCode(groupId);
+      return { invite_link: code ? `https://chat.whatsapp.com/${code}` : null };
+    } catch {
+      return { invite_link: null };
+    }
   }
 }

@@ -26,6 +26,7 @@ import {
 } from 'src/modules/chats/dto';
 import type { GroupChat, GroupParticipant } from 'whatsapp-web.js';
 import { NormalizedGroup } from 'src/common/types/group.type';
+import { ContactInfo } from 'src/common/types/contact.type';
 import { Message } from 'generated/prisma';
 import mime from 'mime';
 import { ConnectorRegistry } from '../engines/connector-registry.service';
@@ -996,24 +997,37 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
     return { success: true };
   }
 
-  /** Ambil info kontak: foto profil dan status "about" (kalau diizinkan privasi lawan bicara) */
-  async getContactInfo(sessionId: string, phone: string, isGroup = false) {
+  /** Ambil info kontak: foto profil dan status "about" (kalau diizinkan privasinya) */
+  async getContactInfo(
+    sessionId: string,
+    phone: string,
+    isGroup = false,
+  ): Promise<ContactInfo> {
     const { connector, jid } = await this.verifyJid(sessionId, phone, isGroup);
     if (!connector) throw new NotFoundException('Session not connected');
-    if (!jid) return { phone, jid: null, exists: false };
+    if (!jid) {
+      return {
+        phone,
+        jid: null,
+        exists: false,
+        name: null,
+        profile_picture_url: null,
+        about: null,
+      };
+    }
 
     const contact = await connector.wabot.getContactById(jid);
 
-    let profile_picture_url: string | undefined;
+    let profile_picture_url: string | null = null;
     try {
-      profile_picture_url = await contact.getProfilePicUrl();
+      profile_picture_url = (await contact.getProfilePicUrl()) ?? null;
     } catch {
       // privasi kontak membatasi akses foto profil
     }
 
-    let about: string | undefined;
+    let about: string | null = null;
     try {
-      about = (await contact.getAbout()) ?? undefined;
+      about = (await contact.getAbout()) ?? null;
     } catch {
       // gagal ambil status, lanjut tanpa about
     }
@@ -1022,7 +1036,7 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
       phone,
       jid,
       exists: true,
-      name: contact.pushname || contact.name,
+      name: contact.pushname || contact.name || null,
       profile_picture_url,
       about,
     };
@@ -1045,14 +1059,14 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
     sessionId: string,
     name: string,
     participants: string[],
-  ): Promise<{ id: string; name: string }> {
+  ): Promise<NormalizedGroup> {
     const connector = this.getConnector(sessionId) as WWebJSConnector;
     const jids = participants.map((p) => formatPhoneToJid(p, false));
     const result = await connector.wabot.createGroup(name, jids);
     if (typeof result === 'string') {
       throw new Error(`Gagal membuat grup: ${result}`);
     }
-    return { id: result.gid._serialized, name };
+    return this.getGroupInfo(sessionId, result.gid._serialized);
   }
 
   async listGroups(sessionId: string): Promise<NormalizedGroup[]> {
@@ -1152,10 +1166,17 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
     return { success: true };
   }
 
-  async getGroupInviteLink(sessionId: string, groupId: string) {
+  async getGroupInviteLink(
+    sessionId: string,
+    groupId: string,
+  ): Promise<{ invite_link: string | null }> {
     const connector = this.getConnector(sessionId) as WWebJSConnector;
     const chat = (await connector.wabot.getChatById(groupId)) as GroupChat;
-    const code = await chat.getInviteCode();
-    return { invite_link: `https://chat.whatsapp.com/${code}` };
+    try {
+      const code = await chat.getInviteCode();
+      return { invite_link: `https://chat.whatsapp.com/${code}` };
+    } catch {
+      return { invite_link: null };
+    }
   }
 }

@@ -26,6 +26,7 @@ import {
 } from 'src/modules/chats/dto';
 import type { GroupMetadata } from '@wppconnect-team/wppconnect';
 import { NormalizedGroup } from 'src/common/types/group.type';
+import { ContactInfo } from 'src/common/types/contact.type';
 import { Message } from 'generated/prisma';
 import { ConnectorRegistry } from '../engines/connector-registry.service';
 import { WppConnectConnector } from 'src/common/types/session.type';
@@ -987,26 +988,39 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
     return { success: true };
   }
 
-  /** Ambil info kontak: foto profil dan status "about" (kalau diizinkan privasi lawan bicara) */
-  async getContactInfo(sessionId: string, phone: string, isGroup = false) {
+  /** Ambil info kontak: foto profil dan status "about" (kalau diizinkan privasinya) */
+  async getContactInfo(
+    sessionId: string,
+    phone: string,
+    isGroup = false,
+  ): Promise<ContactInfo> {
     const { connector, jid } = await this.verifyJid(sessionId, phone, isGroup);
     if (!connector) throw new NotFoundException('Session not connected');
-    if (!jid) return { phone, jid: null, exists: false };
+    if (!jid) {
+      return {
+        phone,
+        jid: null,
+        exists: false,
+        name: null,
+        profile_picture_url: null,
+        about: null,
+      };
+    }
 
     const contact = await connector.wabot.getContact(jid).catch(() => null);
 
-    let profile_picture_url: string | undefined;
+    let profile_picture_url: string | null = null;
     try {
       const pic = await connector.wabot.getProfilePicFromServer(jid);
-      profile_picture_url = pic?.eurl;
+      profile_picture_url = pic?.eurl ?? null;
     } catch {
       // privasi kontak membatasi akses foto profil
     }
 
-    let about: string | undefined;
+    let about: string | null = null;
     try {
       const status = await connector.wabot.getStatus(jid);
-      about = status?.status;
+      about = status?.status ?? null;
     } catch {
       // gagal ambil status, lanjut tanpa about
     }
@@ -1015,7 +1029,7 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
       phone,
       jid,
       exists: true,
-      name: contact?.pushname || contact?.name,
+      name: contact?.pushname || contact?.name || null,
       profile_picture_url,
       about,
     };
@@ -1038,13 +1052,13 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
     sessionId: string,
     name: string,
     participants: string[],
-  ): Promise<{ id: string; name: string }> {
+  ): Promise<NormalizedGroup> {
     const connector = this.getConnector(sessionId) as WppConnectConnector;
     const jids = participants.map((p) => formatPhoneToJid(p, false));
     const result = (await connector.wabot.createGroup(name, jids)) as {
       gid: { _serialized: string };
     };
-    return { id: result.gid._serialized, name };
+    return this.getGroupInfo(sessionId, result.gid._serialized);
   }
 
   async listGroups(sessionId: string): Promise<NormalizedGroup[]> {
@@ -1142,9 +1156,16 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
     return { success: true };
   }
 
-  async getGroupInviteLink(sessionId: string, groupId: string) {
+  async getGroupInviteLink(
+    sessionId: string,
+    groupId: string,
+  ): Promise<{ invite_link: string | null }> {
     const connector = this.getConnector(sessionId) as WppConnectConnector;
-    const link = await connector.wabot.getGroupInviteLink(groupId);
-    return { invite_link: link };
+    try {
+      const link = await connector.wabot.getGroupInviteLink(groupId);
+      return { invite_link: link };
+    } catch {
+      return { invite_link: null };
+    }
   }
 }

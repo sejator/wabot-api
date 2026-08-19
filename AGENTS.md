@@ -77,6 +77,12 @@ luar `EngineManager`/`ConnectorRegistry`. Kalau menambah kapabilitas pesan baru
 paritas antar-engine terjaga — `MessagesService.executeWithEngine` mengasumsikan
 ketiganya punya method yang sama.
 
+**Response shape harus identik di semua engine.** Bukan cuma method-nya yang
+harus ada di ketiganya, tapi bentuk data yang di-return juga harus sama persis
+(nama field, tipe, fallback pakai `null` bukan `undefined`/dihilangkan).
+Definisikan tipe return bersama di `src/common/types/*.type.ts` dan pakai
+sebagai anotasi return type di semua implementasi engine.
+
 ### 3.2 Session & auth state
 
 - `Session.auth_state` (Baileys) **tidak pernah** dikirim ke client. Pola yang

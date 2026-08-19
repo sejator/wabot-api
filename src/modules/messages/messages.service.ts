@@ -237,6 +237,7 @@ export class MessagesService {
   async sendPresence(dto: SendPresenceDto) {
     try {
       const connector = this.getConnectorOrThrow(dto.session_id);
+      await this.sessions.consumeQuota(dto.session_id);
 
       return await this.executeWithEngine(connector, dto, {
         baileys: (d) => this.baileysMessage.sendPresence(d),
@@ -252,6 +253,7 @@ export class MessagesService {
   async sendReaction(dto: SendReactionDto) {
     try {
       const connector = this.getConnectorOrThrow(dto.session_id);
+      await this.sessions.consumeQuota(dto.session_id);
 
       return await this.executeWithEngine(connector, dto, {
         baileys: (d) => this.baileysMessage.sendReaction(d),
@@ -267,6 +269,7 @@ export class MessagesService {
   async deleteMessage(dto: DeleteMessageDto) {
     try {
       const connector = this.getConnectorOrThrow(dto.session_id);
+      await this.sessions.consumeQuota(dto.session_id);
 
       return await this.executeWithEngine(connector, dto, {
         baileys: (d) => this.baileysMessage.deleteMessage(d),
