@@ -1,9 +1,11 @@
 import { AuthMiddleware } from './auth.middleware';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { AdminKeyService } from './admin-key.service';
 
 describe('AuthMiddleware', () => {
   it('should be defined', () => {
     const prisma = {} as PrismaService;
-    expect(new AuthMiddleware(prisma)).toBeDefined();
+    const adminKey = {} as AdminKeyService;
+    expect(new AuthMiddleware(prisma, adminKey)).toBeDefined();
   });
 });

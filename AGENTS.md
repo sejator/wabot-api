@@ -150,9 +150,11 @@ bersihkan `AuthKey` & registry).
 `DisconnectReason.loggedOut`, session otomatis di-`forceDelete` — pola ini
 menandakan WA session sudah invalid dan tidak bisa dipakai lagi.
 
-**Webhook outbound:** dua tujuan — webhook admin (`WEBHOOK_URL_ADMIN`, selalu
-dikirim untuk semua event) dan webhook per-device (`attributes.webhook_incoming` /
-`attributes.webhook_status`, opsional per session, dicek quota dulu untuk incoming).
+**Webhook outbound:** satu URL per-session (`attributes.webhook_url`, murni
+per-session, tidak ada fallback global di `.env`) untuk semua event — status
+pesan, pesan masuk (dicek quota dulu, response body dipakai untuk auto-reply),
+dan lifecycle session. Event dibedakan lewat header `X-Webhook-Event` & field
+`event` di body. Semua di-sign pakai `attributes.webhook_secret`.
 
 ---
 
@@ -185,9 +187,18 @@ dikirim untuk semua event) dan webhook per-device (`attributes.webhook_incoming`
   kalau menambah variabel baru.
 - `NODE_ENV=development` **membypass auth middleware sepenuhnya** — hati-hati,
   jangan andalkan behavior ini untuk logic bisnis.
-- Auth admin API pakai Bearer token (`PUBLIC_KEY_SERVER_ADMIN`) + IP allowlist
-  (`SERVER_IP_ADMIN`), diterapkan global lewat `AuthMiddleware` di semua route
-  (`app.module.ts` → `consumer.apply(AuthMiddleware).forRoutes('*')`).
+- Auth pakai header `X-Api-Key` (bukan `Authorization: Bearer`, tidak
+  ada IP allowlist), diterapkan global lewat `AuthMiddleware` di semua route
+  kecuali `/health` (`app.module.ts` → `consumer.apply(AuthMiddleware)`).
+  Dua jenis key: admin key global (`AdminKeyService`, dari `WABOT_API_KEY`
+  atau auto-generate+log kalau kosong) untuk manajemen session, dan
+  `sessions.api_key` per-session untuk endpoint `/send/*` (dibatasi hanya untuk
+  `session_id` miliknya sendiri — lihat `checkSessionApiKey`).
+- `/docs` (Swagger) diproteksi terpisah pakai HTTP Basic Auth (password =
+  admin key), dipasang langsung lewat `app.use()` di `main.ts` **sebelum**
+  `SwaggerModule.setup()` — bukan lewat `AppModule.configure()`, karena
+  Swagger memasang route-nya langsung ke Express adapter, di luar jalur
+  middleware Nest. Lihat komentar di `swagger-auth.middleware.ts`.
 
 ---
 

@@ -10,6 +10,7 @@ import { RedisModule } from './modules/redis/redis.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { LogCleanupService } from './common/logger/log-cleanup.service';
 import { AuthMiddleware } from './auth/auth.middleware';
+import { AdminKeyService } from './auth/admin-key.service';
 import { WsGateway } from './modules/ws/ws.gateway';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -33,6 +34,7 @@ import { PrismaModule } from './prisma/prisma.module';
     AppService,
     LogCleanupService,
     WsGateway,
+    AdminKeyService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
 })
