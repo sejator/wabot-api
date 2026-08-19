@@ -11,7 +11,6 @@ services:
       - WABOT_SESSION_PATH=/app/.wabot_auth
     volumes:
       - "${WABOT_SESSION_PATH:-./.wabot_auth}:/app/.wabot_auth"
-      - "./.wwebjs_cache:/app/.wwebjs_cache"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: always

@@ -255,6 +255,17 @@ sed -i "s|^REDIS_PORT=.*|REDIS_PORT=6379|" .env || echo "REDIS_PORT=6379" >> .en
 
 sed -i "s|^WABOT_SESSION_PATH=.*|WABOT_SESSION_PATH=${CURRENT_DIR}/.wabot_auth|" .env || echo "WABOT_SESSION_PATH=${CURRENT_DIR}/.wabot_auth" >> .env
 
+# AUTH_STATE_ENCRYPTION_KEY cuma digenerate kalau belum diset/masih placeholder,
+# jangan overwrite key yang sudah ada (auth_state lama bakal gagal didekripsi
+# kalau key-nya berubah)
+if ! grep -q "^AUTH_STATE_ENCRYPTION_KEY=" .env 2>/dev/null || grep -q "^AUTH_STATE_ENCRYPTION_KEY=xxx" .env 2>/dev/null; then
+    AUTH_STATE_KEY=$(openssl rand -base64 32)
+    sed -i "s|^AUTH_STATE_ENCRYPTION_KEY=.*|AUTH_STATE_ENCRYPTION_KEY=${AUTH_STATE_KEY}|" .env || echo "AUTH_STATE_ENCRYPTION_KEY=${AUTH_STATE_KEY}" >> .env
+    echo "AUTH_STATE_ENCRYPTION_KEY digenerate otomatis."
+else
+    echo "AUTH_STATE_ENCRYPTION_KEY sudah ada, dipertahankan."
+fi
+
 chown "${USER_NAME}:${USER_NAME}" .env
 chmod 600 .env
 
