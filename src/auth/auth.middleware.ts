@@ -8,8 +8,13 @@ import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.ser
 import { PrismaService } from 'src/prisma/prisma.service';
 import { AdminKeyService } from './admin-key.service';
 
-/** Auth via header X-Api-Key: admin key global, atau api_key per-session untuk /send/* */
-const SESSION_SCOPED_PATH_PREFIX = '/send';
+/** Auth via header X-Api-Key: admin key global, atau api_key per-session untuk endpoint session-scoped */
+const SESSION_SCOPED_PATH_PREFIXES = [
+  '/send',
+  '/chats',
+  '/contacts',
+  '/groups',
+];
 
 @Injectable()
 export class AuthMiddleware implements NestMiddleware {
@@ -41,7 +46,7 @@ export class AuthMiddleware implements NestMiddleware {
 
       // originalUrl, bukan req.path (relatif terhadap mount point)
       const pathname = req.originalUrl.split('?')[0];
-      if (pathname.startsWith(SESSION_SCOPED_PATH_PREFIX)) {
+      if (SESSION_SCOPED_PATH_PREFIXES.some((p) => pathname.startsWith(p))) {
         const authorized = await this.checkSessionApiKey(req, token);
         if (authorized) return next();
       }

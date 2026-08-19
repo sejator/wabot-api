@@ -20,7 +20,18 @@ import {
   CreateVideoMessageDto,
   CreateLocationMessageDto,
   CreateContactMessageDto,
+  CreateStickerMessageDto,
+  SendPresenceDto,
+  SendReactionDto,
+  DeleteMessageDto,
 } from 'src/modules/messages/dto';
+import {
+  DeleteChatDto,
+  ArchiveChatDto,
+  PinChatDto,
+} from 'src/modules/chats/dto';
+import type { GroupMetadata, GroupParticipant } from 'baileys';
+import { NormalizedGroup } from 'src/common/types/group.type';
 import { Message } from 'generated/prisma';
 import mime from 'mime';
 import { ConnectorRegistry } from '../engines/connector-registry.service';
@@ -818,5 +829,355 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
 
       this.webhook.statusMessage('message.updated', payload).catch(() => {});
     }
+  }
+
+  /**
+   * Mengirim stiker.
+   * @param dto Data pesan
+   * @returns Pesan yang berhasil dikirim
+   */
+  async sendSticker(dto: CreateStickerMessageDto) {
+    const { connector, jid } = (await this.requireConnectorAndJid(
+      dto.session_id,
+      dto.phone,
+      dto.isGroup,
+    )) as { connector: BaileysConnector; jid: string };
+
+    const message = await this.prisma.message.create({
+      data: {
+        session_id: dto.session_id,
+        to: jid.replace(/@.*/, ''),
+        body: '',
+        direction: 'outgoing',
+        message_type: dto.isGroup ? 'group' : 'individu',
+        status: 'pending',
+        content_type: 'sticker',
+      },
+    });
+
+    this.sendStickerAsync(dto, message.id, jid, connector).catch(() => {});
+    return message;
+  }
+
+  private async sendStickerAsync(
+    dto: CreateStickerMessageDto,
+    messageId: string,
+    jid: string,
+    connector: BaileysConnector,
+  ): Promise<void> {
+    const { sessionAttributes, wabot } = connector;
+    const messageDelay = (sessionAttributes?.message_delay ?? 0) * 1000;
+
+    try {
+      if (messageDelay > 0) await delay(messageDelay);
+
+      const result = await wabot.sendMessage(jid, {
+        sticker: { url: dto.sticker },
+      });
+
+      const extract = extractMessageBaileys(result);
+      const status = mapBaileysStatusMessage(
+        result?.status as proto.WebMessageInfo.Status,
+      );
+
+      const message = await this.prisma.message.update({
+        where: { id: messageId },
+        data: {
+          message_id: extract?.id,
+          remote_id: extract?.remoteJid,
+          content_type: 'sticker',
+          status,
+        },
+      });
+
+      const payload: MessagePayload = {
+        id: message.id,
+        session_id: connector.sessionId,
+        name: connector.sessionName,
+        engine: connector.engine || 'baileys',
+        status: 'sent',
+        to: message.to,
+        content_type: 'sticker',
+        direction: 'outgoing',
+        created_at: formatDateTime(message.created_at),
+        updated_at: formatDateTime(message.updated_at),
+        is_webhook_success: true,
+      };
+
+      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+    } catch (error) {
+      const errorMsg = stringifyError(error);
+      this.logger.error(`Gagal kirim stiker: ${errorMsg}`);
+
+      const message = await this.prisma.message.update({
+        where: { id: messageId },
+        data: { status: 'failed', error_message: errorMsg },
+        include: { session: true },
+      });
+
+      const session = message.session;
+      if (!session) return;
+
+      const payload: MessagePayload = {
+        id: message.id,
+        session_id: session.id,
+        name: session.name,
+        engine: session.engine || 'baileys',
+        status: 'failed',
+        to: message.to,
+        content_type: 'sticker',
+        direction: 'outgoing',
+        error_message: errorMsg,
+        created_at: formatDateTime(message.created_at),
+        updated_at: formatDateTime(message.updated_at),
+      };
+
+      this.webhook.statusMessage('message.updated', payload).catch(() => {});
+    }
+  }
+
+  /** Kirim status presence (typing/recording/online/offline/paused) */
+  async sendPresence(dto: SendPresenceDto): Promise<{ success: boolean }> {
+    const { connector, jid } = (await this.requireConnectorAndJid(
+      dto.session_id,
+      dto.phone,
+      dto.isGroup,
+    )) as { connector: BaileysConnector; jid: string };
+
+    const presenceMap: Record<
+      SendPresenceDto['presence'],
+      'unavailable' | 'available' | 'composing' | 'recording' | 'paused'
+    > = {
+      typing: 'composing',
+      recording: 'recording',
+      online: 'available',
+      offline: 'unavailable',
+      paused: 'paused',
+    };
+
+    await connector.wabot.sendPresenceUpdate(presenceMap[dto.presence], jid);
+    return { success: true };
+  }
+
+  /**
+   * Kirim/hapus reaksi emoji ke sebuah pesan. Asumsi target pesan berasal
+   * dari lawan bicara (fromMe: false) karena API ini tidak menyimpan key
+   * pesan masuk secara detail.
+   */
+  async sendReaction(dto: SendReactionDto): Promise<{ success: boolean }> {
+    const { connector, jid } = (await this.requireConnectorAndJid(
+      dto.session_id,
+      dto.phone,
+      dto.isGroup,
+    )) as { connector: BaileysConnector; jid: string };
+
+    await connector.wabot.sendMessage(jid, {
+      react: {
+        text: dto.emoji,
+        key: { remoteJid: jid, id: dto.message_id, fromMe: false },
+      },
+    });
+    return { success: true };
+  }
+
+  /** Hapus/revoke pesan yang sudah dikirim (hanya berlaku untuk pesan milik sendiri) */
+  async deleteMessage(dto: DeleteMessageDto): Promise<{ success: boolean }> {
+    const { connector, jid } = (await this.requireConnectorAndJid(
+      dto.session_id,
+      dto.phone,
+      dto.isGroup,
+    )) as { connector: BaileysConnector; jid: string };
+
+    await connector.wabot.sendMessage(jid, {
+      delete: { remoteJid: jid, id: dto.message_id, fromMe: true },
+    });
+    return { success: true };
+  }
+
+  /** Arsipkan/batalkan arsip chat */
+  async archiveChat(dto: ArchiveChatDto): Promise<{ success: boolean }> {
+    const { connector, jid } = (await this.requireConnectorAndJid(
+      dto.session_id,
+      dto.phone,
+      dto.isGroup,
+    )) as { connector: BaileysConnector; jid: string };
+
+    await connector.wabot.chatModify(
+      { archive: dto.archive, lastMessages: [] },
+      jid,
+    );
+    return { success: true };
+  }
+
+  /** Pin/unpin chat */
+  async pinChat(dto: PinChatDto): Promise<{ success: boolean }> {
+    const { connector, jid } = (await this.requireConnectorAndJid(
+      dto.session_id,
+      dto.phone,
+      dto.isGroup,
+    )) as { connector: BaileysConnector; jid: string };
+
+    await connector.wabot.chatModify({ pin: dto.pin }, jid);
+    return { success: true };
+  }
+
+  /** Hapus chat (hanya menghapus riwayat chat, bukan akun) */
+  async deleteChat(dto: DeleteChatDto): Promise<{ success: boolean }> {
+    const { connector, jid } = (await this.requireConnectorAndJid(
+      dto.session_id,
+      dto.phone,
+      dto.isGroup,
+    )) as { connector: BaileysConnector; jid: string };
+
+    await connector.wabot.chatModify({ delete: true, lastMessages: [] }, jid);
+    return { success: true };
+  }
+
+  /** Ambil info kontak: foto profil dan status "about" (kalau diizinkan privasi lawan bicara) */
+  async getContactInfo(sessionId: string, phone: string, isGroup = false) {
+    const { connector, jid } = await this.verifyJid(sessionId, phone, isGroup);
+    if (!connector) throw new NotFoundException('Session not connected');
+    if (!jid) return { phone, jid: null, exists: false };
+
+    let profile_picture_url: string | undefined;
+    try {
+      profile_picture_url = await connector.wabot.profilePictureUrl(
+        jid,
+        'image',
+      );
+    } catch {
+      // privasi kontak membatasi akses foto profil
+    }
+
+    let about: string | undefined;
+    try {
+      const result = await connector.wabot.fetchStatus(jid);
+      const statusEntry = result?.[0] as
+        | { status?: { status?: string } }
+        | undefined;
+      about = statusEntry?.status?.status;
+    } catch {
+      // gagal ambil status, lanjut tanpa about
+    }
+
+    return { phone, jid, exists: true, profile_picture_url, about };
+  }
+
+  private normalizeGroup(meta: GroupMetadata): NormalizedGroup {
+    return {
+      id: meta.id,
+      name: meta.subject,
+      description: meta.desc,
+      owner: meta.owner,
+      participants: meta.participants.map((p: GroupParticipant) => ({
+        id: p.id,
+        isAdmin: !!(p.isAdmin || p.isSuperAdmin),
+      })),
+    };
+  }
+
+  async createGroup(
+    sessionId: string,
+    name: string,
+    participants: string[],
+  ): Promise<NormalizedGroup> {
+    const connector = this.getConnector(sessionId) as BaileysConnector;
+    const jids = participants.map((p) => formatPhoneToJid(p, false));
+    const metadata = await connector.wabot.groupCreate(name, jids);
+    return this.normalizeGroup(metadata);
+  }
+
+  async listGroups(sessionId: string): Promise<NormalizedGroup[]> {
+    const connector = this.getConnector(sessionId) as BaileysConnector;
+    const groups = await connector.wabot.groupFetchAllParticipating();
+    return Object.values(groups).map((g) => this.normalizeGroup(g));
+  }
+
+  async getGroupInfo(
+    sessionId: string,
+    groupId: string,
+  ): Promise<NormalizedGroup> {
+    const connector = this.getConnector(sessionId) as BaileysConnector;
+    const metadata = await connector.wabot.groupMetadata(groupId);
+    return this.normalizeGroup(metadata);
+  }
+
+  private async updateGroupParticipants(
+    sessionId: string,
+    groupId: string,
+    participants: string[],
+    action: 'add' | 'remove' | 'promote' | 'demote',
+  ): Promise<{ success: boolean }> {
+    const connector = this.getConnector(sessionId) as BaileysConnector;
+    const jids = participants.map((p) => formatPhoneToJid(p, false));
+    await connector.wabot.groupParticipantsUpdate(groupId, jids, action);
+    return { success: true };
+  }
+
+  addGroupParticipants(
+    sessionId: string,
+    groupId: string,
+    participants: string[],
+  ) {
+    return this.updateGroupParticipants(
+      sessionId,
+      groupId,
+      participants,
+      'add',
+    );
+  }
+
+  removeGroupParticipants(
+    sessionId: string,
+    groupId: string,
+    participants: string[],
+  ) {
+    return this.updateGroupParticipants(
+      sessionId,
+      groupId,
+      participants,
+      'remove',
+    );
+  }
+
+  promoteGroupParticipants(
+    sessionId: string,
+    groupId: string,
+    participants: string[],
+  ) {
+    return this.updateGroupParticipants(
+      sessionId,
+      groupId,
+      participants,
+      'promote',
+    );
+  }
+
+  demoteGroupParticipants(
+    sessionId: string,
+    groupId: string,
+    participants: string[],
+  ) {
+    return this.updateGroupParticipants(
+      sessionId,
+      groupId,
+      participants,
+      'demote',
+    );
+  }
+
+  async leaveGroup(
+    sessionId: string,
+    groupId: string,
+  ): Promise<{ success: boolean }> {
+    const connector = this.getConnector(sessionId) as BaileysConnector;
+    await connector.wabot.groupLeave(groupId);
+    return { success: true };
+  }
+
+  async getGroupInviteLink(sessionId: string, groupId: string) {
+    const connector = this.getConnector(sessionId) as BaileysConnector;
+    const code = await connector.wabot.groupInviteCode(groupId);
+    return { invite_link: code ? `https://chat.whatsapp.com/${code}` : null };
   }
 }

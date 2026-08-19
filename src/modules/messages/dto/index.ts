@@ -7,6 +7,10 @@ import { CheckNumberDto } from './check-number.dto';
 import { MarkAsReadDto } from './mark-as-read.dto';
 import { CreateLocationMessageDto } from './create-location-message.dto';
 import { CreateContactMessageDto } from './create-contact-message.dto';
+import { SendPresenceDto } from './send-presence.dto';
+import { SendReactionDto } from './send-reaction.dto';
+import { DeleteMessageDto } from './delete-message.dto';
+import { CreateStickerMessageDto } from './create-sticker-message.dto';
 
 export {
   CreateMessageDto,
@@ -18,4 +22,8 @@ export {
   MarkAsReadDto,
   CreateLocationMessageDto,
   CreateContactMessageDto,
+  SendPresenceDto,
+  SendReactionDto,
+  DeleteMessageDto,
+  CreateStickerMessageDto,
 };

@@ -10,6 +10,10 @@ import {
   MarkAsReadDto,
   CreateLocationMessageDto,
   CreateContactMessageDto,
+  CreateStickerMessageDto,
+  SendPresenceDto,
+  SendReactionDto,
+  DeleteMessageDto,
 } from './dto';
 
 @Controller('send')
@@ -51,6 +55,11 @@ export class MessagesController {
     return this.message.sendContact(dto);
   }
 
+  @Post('sticker')
+  async sendSticker(@Body() dto: CreateStickerMessageDto) {
+    return this.message.sendSticker(dto);
+  }
+
   @Post('check-number')
   async checkNumber(@Body() dto: CheckNumberDto) {
     return this.message.checkNumber(dto);
@@ -59,6 +68,21 @@ export class MessagesController {
   @Post('read')
   async markAsRead(@Body() dto: MarkAsReadDto) {
     return this.message.markAsRead(dto);
+  }
+
+  @Post('presence')
+  async sendPresence(@Body() dto: SendPresenceDto) {
+    return this.message.sendPresence(dto);
+  }
+
+  @Post('reaction')
+  async sendReaction(@Body() dto: SendReactionDto) {
+    return this.message.sendReaction(dto);
+  }
+
+  @Post('delete')
+  async deleteMessage(@Body() dto: DeleteMessageDto) {
+    return this.message.deleteMessage(dto);
   }
 
   @Get('messages')

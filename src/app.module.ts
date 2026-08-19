@@ -5,6 +5,9 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { SessionsModule } from './modules/sessions/sessions.module';
 import { MessagesModule } from './modules/messages/messages.module';
+import { ChatsModule } from './modules/chats/chats.module';
+import { ContactsModule } from './modules/contacts/contacts.module';
+import { GroupsModule } from './modules/groups/groups.module';
 import { FileLoggerModule } from './common/logger/file-logger/file-logger.module';
 import { RedisModule } from './modules/redis/redis.module';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -26,6 +29,9 @@ import { PrismaModule } from './prisma/prisma.module';
     PrismaModule,
     SessionsModule,
     MessagesModule,
+    ChatsModule,
+    ContactsModule,
+    GroupsModule,
     FileLoggerModule,
     RedisModule,
   ],

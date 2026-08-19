@@ -23,6 +23,16 @@ export abstract class AbstractMessageEngine {
   abstract sendDocument(dto: any): Promise<Message>;
   abstract sendLocation(dto: any): Promise<Message>;
   abstract sendContact(dto: any): Promise<Message>;
+  abstract sendSticker(dto: any): Promise<Message>;
+
+  /** Kirim status presence (typing/recording/online/offline/paused) */
+  abstract sendPresence(dto: any): Promise<{ success: boolean }>;
+
+  /** Kirim/hapus reaksi emoji ke sebuah pesan */
+  abstract sendReaction(dto: any): Promise<{ success: boolean }>;
+
+  /** Hapus/revoke pesan yang sudah dikirim */
+  abstract deleteMessage(dto: any): Promise<{ success: boolean }>;
 
   /**
    * Tandai chat/pesan sebagai sudah dibaca (read receipt).

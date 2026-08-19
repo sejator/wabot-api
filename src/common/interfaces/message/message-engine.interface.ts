@@ -7,6 +7,10 @@ import {
   CreateDocumentMessageDto,
   CreateLocationMessageDto,
   CreateContactMessageDto,
+  SendPresenceDto,
+  SendReactionDto,
+  DeleteMessageDto,
+  CreateStickerMessageDto,
 } from 'src/modules/messages/dto';
 
 export interface IMessageEngine {
@@ -39,6 +43,26 @@ export interface IMessageEngine {
    * Mengirim kartu kontak (vCard).
    */
   sendContact(dto: CreateContactMessageDto): Promise<Message>;
+
+  /**
+   * Mengirim stiker.
+   */
+  sendSticker(dto: CreateStickerMessageDto): Promise<Message>;
+
+  /**
+   * Kirim status presence (typing/recording/online/offline/paused).
+   */
+  sendPresence(dto: SendPresenceDto): Promise<{ success: boolean }>;
+
+  /**
+   * Kirim/hapus reaksi emoji ke sebuah pesan.
+   */
+  sendReaction(dto: SendReactionDto): Promise<{ success: boolean }>;
+
+  /**
+   * Hapus/revoke pesan yang sudah dikirim.
+   */
+  deleteMessage(dto: DeleteMessageDto): Promise<{ success: boolean }>;
 
   /**
    * Memverifikasi nomor WhatsApp atau group JID.

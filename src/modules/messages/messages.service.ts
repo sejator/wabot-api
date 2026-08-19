@@ -9,6 +9,10 @@ import {
   MarkAsReadDto,
   CreateLocationMessageDto,
   CreateContactMessageDto,
+  CreateStickerMessageDto,
+  SendPresenceDto,
+  SendReactionDto,
+  DeleteMessageDto,
 } from './dto';
 import { BaileysMessageEngine } from 'src/common/interfaces/message/baileys-message.engine';
 import { removeHtmlEntities } from 'src/common/utils/general.util';
@@ -202,6 +206,75 @@ export class MessagesService {
       });
     } catch (error: unknown) {
       return this.handleError(error, dto.session_id, 'contact');
+    }
+  }
+
+  async sendSticker(dto: CreateStickerMessageDto) {
+    try {
+      const connector = this.getConnectorOrThrow(dto.session_id);
+      await this.sessions.consumeQuota(dto.session_id);
+
+      return this.executeWithEngine(connector, dto, {
+        baileys: async (d) => {
+          const msg = await this.baileysMessage.sendSticker(d);
+          return this.baileysMessage.getSanitizedMessage(msg);
+        },
+        wwebjs: async (d) => {
+          const msg = await this.wwebjsMessage.sendSticker(d);
+          return this.wwebjsMessage.getSanitizedMessage(msg);
+        },
+        wppconnect: async (d) => {
+          const msg = await this.wppconnectMessage.sendSticker(d);
+          return this.wppconnectMessage.getSanitizedMessage(msg);
+        },
+      });
+    } catch (error: unknown) {
+      return this.handleError(error, dto.session_id, 'sticker');
+    }
+  }
+
+  /** Kirim status presence (typing/recording/online/offline/paused) */
+  async sendPresence(dto: SendPresenceDto) {
+    try {
+      const connector = this.getConnectorOrThrow(dto.session_id);
+
+      return await this.executeWithEngine(connector, dto, {
+        baileys: (d) => this.baileysMessage.sendPresence(d),
+        wwebjs: (d) => this.wwebjsMessage.sendPresence(d),
+        wppconnect: (d) => this.wppconnectMessage.sendPresence(d),
+      });
+    } catch (error: unknown) {
+      return this.handleError(error, dto.session_id, 'presence');
+    }
+  }
+
+  /** Kirim/hapus reaksi emoji ke sebuah pesan */
+  async sendReaction(dto: SendReactionDto) {
+    try {
+      const connector = this.getConnectorOrThrow(dto.session_id);
+
+      return await this.executeWithEngine(connector, dto, {
+        baileys: (d) => this.baileysMessage.sendReaction(d),
+        wwebjs: (d) => this.wwebjsMessage.sendReaction(d),
+        wppconnect: (d) => this.wppconnectMessage.sendReaction(d),
+      });
+    } catch (error: unknown) {
+      return this.handleError(error, dto.session_id, 'reaction');
+    }
+  }
+
+  /** Hapus/revoke pesan yang sudah dikirim */
+  async deleteMessage(dto: DeleteMessageDto) {
+    try {
+      const connector = this.getConnectorOrThrow(dto.session_id);
+
+      return await this.executeWithEngine(connector, dto, {
+        baileys: (d) => this.baileysMessage.deleteMessage(d),
+        wwebjs: (d) => this.wwebjsMessage.deleteMessage(d),
+        wppconnect: (d) => this.wppconnectMessage.deleteMessage(d),
+      });
+    } catch (error: unknown) {
+      return this.handleError(error, dto.session_id, 'delete-message');
     }
   }
 
