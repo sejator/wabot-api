@@ -1007,6 +1007,35 @@
 					"response": []
 				},
 				{
+					"name": "sticker",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"session_id\": \"{{id}}\",\r\n    \"phone\": \"{{phone}}\",\r\n    \"sticker\": \"https://example.com/sticker.webp\"\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:3000/send/sticker",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"send",
+								"sticker"
+							]
+						}
+					},
+					"response": []
+				},
+				{
 					"name": "check-number",
 					"request": {
 						"method": "POST",
@@ -1059,6 +1088,93 @@
 							"path": [
 								"send",
 								"read"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "presence",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"session_id\": \"{{id}}\",\r\n    \"phone\": \"{{phone}}\",\r\n    \"presence\": \"typing\" // typing | recording | online | offline | paused\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:3000/send/presence",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"send",
+								"presence"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "reaction",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"session_id\": \"{{id}}\",\r\n    \"phone\": \"{{phone}}\",\r\n    \"message_id\": \"xxx\", // dari payload webhook message.incoming\r\n    \"emoji\": \"👍\" // string kosong untuk hapus reaksi\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:3000/send/reaction",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"send",
+								"reaction"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "delete message",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"session_id\": \"{{id}}\",\r\n    \"phone\": \"{{phone}}\",\r\n    \"message_id\": \"xxx\" // dari payload webhook message.incoming, hanya bisa hapus pesan milik sendiri\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:3000/send/delete",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"send",
+								"delete"
 							]
 						}
 					},
@@ -1119,6 +1235,399 @@
 								{
 									"key": "session_id",
 									"value": "{{id}}"
+								}
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "chat",
+			"item": [
+				{
+					"name": "archive chat",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"session_id\": \"{{id}}\",\r\n    \"phone\": \"{{phone}}\",\r\n    \"archive\": true\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:3000/chats/archive",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"chats",
+								"archive"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "pin chat",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"session_id\": \"{{id}}\",\r\n    \"phone\": \"{{phone}}\",\r\n    \"pin\": true\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:3000/chats/pin",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"chats",
+								"pin"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "delete chat",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"session_id\": \"{{id}}\",\r\n    \"phone\": \"{{phone}}\"\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:3000/chats/delete",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"chats",
+								"delete"
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "contact",
+			"item": [
+				{
+					"name": "get info",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:3000/contacts?session_id={{id}}&phone={{phone}}",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"contacts"
+							],
+							"query": [
+								{
+									"key": "session_id",
+									"value": "{{id}}"
+								},
+								{
+									"key": "phone",
+									"value": "{{phone}}"
+								}
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "group",
+			"item": [
+				{
+					"name": "create group",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"session_id\": \"{{id}}\",\r\n    \"name\": \"Grup Baru\",\r\n    \"participants\": [\"628123456789\", \"628987654321\"]\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:3000/groups",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"groups"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "list groups",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:3000/groups?session_id={{id}}",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"groups"
+							],
+							"query": [
+								{
+									"key": "session_id",
+									"value": "{{id}}"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "group info",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:3000/groups/info?session_id={{id}}&group_id=xxx@g.us",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"groups",
+								"info"
+							],
+							"query": [
+								{
+									"key": "session_id",
+									"value": "{{id}}"
+								},
+								{
+									"key": "group_id",
+									"value": "xxx@g.us"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "add participants",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"session_id\": \"{{id}}\",\r\n    \"group_id\": \"xxx@g.us\",\r\n    \"participants\": [\"628123456789\"]\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:3000/groups/participants/add",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"groups",
+								"participants",
+								"add"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "remove participants",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"session_id\": \"{{id}}\",\r\n    \"group_id\": \"xxx@g.us\",\r\n    \"participants\": [\"628123456789\"]\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:3000/groups/participants/remove",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"groups",
+								"participants",
+								"remove"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "promote participants",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"session_id\": \"{{id}}\",\r\n    \"group_id\": \"xxx@g.us\",\r\n    \"participants\": [\"628123456789\"]\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:3000/groups/participants/promote",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"groups",
+								"participants",
+								"promote"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "demote participants",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"session_id\": \"{{id}}\",\r\n    \"group_id\": \"xxx@g.us\",\r\n    \"participants\": [\"628123456789\"]\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:3000/groups/participants/demote",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"groups",
+								"participants",
+								"demote"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "leave group",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"session_id\": \"{{id}}\",\r\n    \"group_id\": \"xxx@g.us\"\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:3000/groups/leave",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"groups",
+								"leave"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "invite code",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:3000/groups/invite-code?session_id={{id}}&group_id=xxx@g.us",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"groups",
+								"invite-code"
+							],
+							"query": [
+								{
+									"key": "session_id",
+									"value": "{{id}}"
+								},
+								{
+									"key": "group_id",
+									"value": "xxx@g.us"
 								}
 							]
 						}
