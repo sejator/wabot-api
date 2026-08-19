@@ -253,8 +253,7 @@ sed -i "s|^REDIS_PASSWORD=.*|REDIS_PASSWORD=${REDIS_PASS}|" .env || echo "REDIS_
 sed -i "s|^REDIS_URL=.*|REDIS_URL=redis://:${REDIS_PASS}@${GATEWAY_IP}:6379|" .env || echo "REDIS_URL=redis://:${REDIS_PASS}@${GATEWAY_IP}:6379" >> .env
 sed -i "s|^REDIS_PORT=.*|REDIS_PORT=6379|" .env || echo "REDIS_PORT=6379" >> .env
 
-sed -i "s|^WWEBJS_SESSION_PATH=.*|WWEBJS_SESSION_PATH=${CURRENT_DIR}/.wabot_auth|" .env || echo "WWEBJS_SESSION_PATH=${CURRENT_DIR}/.wabot_auth" >> .env
-sed -i "s|^WWEBJS_CACHE_PATH=.*|WWEBJS_CACHE_PATH=${CURRENT_DIR}/.wwebjs_cache|" .env || echo "WWEBJS_CACHE_PATH=${CURRENT_DIR}/.wwebjs_cache" >> .env
+sed -i "s|^WABOT_SESSION_PATH=.*|WABOT_SESSION_PATH=${CURRENT_DIR}/.wabot_auth|" .env || echo "WABOT_SESSION_PATH=${CURRENT_DIR}/.wabot_auth" >> .env
 
 chown "${USER_NAME}:${USER_NAME}" .env
 chmod 600 .env
@@ -274,8 +273,7 @@ echo "DB Password : ${DB_PASS}"
 echo "Redis       : ${GATEWAY_IP}:6379"
 echo "Redis PASS  : ${REDIS_PASS}"
 echo ""
-echo "WWEBJS_SESSION_PATH: ${CURRENT_DIR}/.wabot_auth"
-echo "WWEBJS_CACHE_PATH  : ${CURRENT_DIR}/.wwebjs_cache"
+echo "WABOT_SESSION_PATH: ${CURRENT_DIR}/.wabot_auth"
 echo ""
 echo "Backup konfigurasi disimpan di: ${BACKUP_DIR}"
 echo ""

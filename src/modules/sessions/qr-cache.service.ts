@@ -12,14 +12,7 @@ export interface CachedQr {
 
 const KEY_PREFIX = 'qr:';
 
-/**
- * Menyimpan QR code terakhir yang di-generate per session di Redis (bukan
- * in-memory), supaya:
- * - bisa diambil ulang lewat REST (GET) tanpa perlu memicu connect() baru,
- * - tetap konsisten kalau aplikasi jalan di lebih dari satu instance/replica
- *   (connect() di instance A tetap bisa dibaca lewat GET di instance B),
- * - otomatis kedaluwarsa (TTL) tanpa perlu sweep manual.
- */
+/** Cache QR code terakhir per session di Redis (multi-instance-safe, auto-expire via TTL) */
 @Injectable()
 export class QrCacheService implements OnModuleInit {
   constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis) {}

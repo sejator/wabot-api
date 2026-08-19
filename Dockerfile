@@ -76,7 +76,7 @@ COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 
 # Puppeteer env variables (biar gak install chromium lagi)
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
-ENV WWEBJS_PUPPETEER_HEADLESS=true
+ENV WABOT_PUPPETEER_HEADLESS=true
 
 EXPOSE 3000
 ENV NODE_ENV=production

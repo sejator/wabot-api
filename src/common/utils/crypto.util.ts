@@ -1,13 +1,6 @@
 import * as crypto from 'crypto';
 
-/**
- * Enkripsi at-rest untuk auth_state/auth_keys menggunakan AES-256-GCM.
- *
- * - Kunci diambil dari AUTH_STATE_ENCRYPTION_KEY (base64, harus 32 bytes).
- * - Kalau key tidak diset/tidak valid, data disimpan plaintext seperti sebelumnya
- *   (backward compatible untuk deployment yang belum set key).
- * - Data lama yang masih plaintext tetap bisa dibaca (dideteksi lewat marker).
- */
+/** Enkripsi at-rest (AES-256-GCM) untuk auth_state/auth_keys, key dari AUTH_STATE_ENCRYPTION_KEY */
 
 const ALGORITHM = 'aes-256-gcm';
 const ENC_MARKER = '__wabot_enc__';
@@ -19,13 +12,7 @@ interface EncryptedEnvelope {
   data: string;
 }
 
-/**
- * Error khusus untuk kegagalan dekripsi auth_state (key hilang/invalid/data corrupt).
- * Dipisahkan dari Error biasa supaya caller (reconnectOnStartup) bisa membedakan
- * "auth state tidak bisa dibaca karena masalah konfigurasi" dari "sesi WA memang
- * sudah invalid/logout" — keduanya butuh penanganan yang sangat berbeda:
- * yang pertama TIDAK BOLEH menghapus auth_state, yang kedua boleh.
- */
+/** Error dekripsi auth_state — dipisah dari Error biasa supaya caller tahu ini masalah key, bukan sesi WA invalid */
 export class AuthStateDecryptionError extends Error {
   constructor(message: string) {
     super(message);

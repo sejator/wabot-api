@@ -87,10 +87,7 @@ export class SessionsService implements OnModuleInit {
     };
   }
 
-  /**
-   * Ambil QR code terakhir yang di-generate untuk session (lewat REST, tanpa WebSocket).
-   * QR bersifat transient dan hanya tersedia sesaat setelah connect() dipanggil.
-   */
+  /** Ambil QR code terakhir untuk session lewat REST (tanpa WebSocket) */
   async getQr(session_id: string) {
     const session = await this.prisma.session.findUnique({
       where: { id: session_id },
@@ -128,11 +125,7 @@ export class SessionsService implements OnModuleInit {
     };
   }
 
-  /**
-   * Cek & kurangi kuota kirim pesan session sebelum sebuah pengiriman diproses.
-   * quota null/undefined = unlimited. quota 0 = tidak bisa kirim.
-   * @throws ForbiddenException jika kuota sudah habis
-   */
+  /** Cek & kurangi kuota kirim pesan session (quota null = unlimited) */
   async consumeQuota(session_id: string): Promise<void> {
     const session = await this.prisma.session.findUnique({
       where: { id: session_id },
@@ -143,9 +136,7 @@ export class SessionsService implements OnModuleInit {
     const attributes = (session.attributes as SessionAttributes) || {};
     if (attributes.quota === null || attributes.quota === undefined) return;
 
-    // Decrement atomik di level DB (bukan read-then-write) supaya beberapa
-    // request bersamaan tidak bisa sama-sama lolos cek quota > 0 sebelum
-    // salah satu sempat menulis hasil decrement-nya (race/TOCTOU).
+    // decrement atomik di DB, bukan read-then-write, biar tidak race
     const updated = await this.prisma.$executeRaw`
       UPDATE sessions
       SET attributes = jsonb_set(
@@ -194,9 +185,7 @@ export class SessionsService implements OnModuleInit {
       const existingAttributes =
         (existing?.attributes as SessionAttributes) || {};
 
-      // merge (bukan replace total) supaya field seperti webhook_secret yang
-      // sudah pernah di-generate tidak hilang kalau client update session
-      // tanpa menyertakannya lagi.
+      // merge, bukan replace, biar webhook_secret lama tidak hilang saat update
       const mergedAttributes: SessionAttributes = {
         ...existingAttributes,
         ...dto.attributes,
@@ -220,9 +209,7 @@ export class SessionsService implements OnModuleInit {
         },
       });
 
-      // created_at === updated_at persis hanya terjadi tepat setelah row dibuat
-      // (@updatedAt selalu mengubah updated_at di setiap update()), jadi aman
-      // dipakai sebagai penanda "baru dibuat" tanpa query tambahan/race.
+      // created_at === updated_at hanya persis setelah row baru dibuat
       const isNew =
         session.created_at.getTime() === session.updated_at.getTime();
 
@@ -241,16 +228,23 @@ export class SessionsService implements OnModuleInit {
       throw new BadRequestException(`Unsupported engine type: ${dto.engine}`);
     }
 
+    const existing = await this.prisma.session.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Session not found');
+
     try {
-      const attributes = dto.attributes
-        ? (dto.attributes as unknown as Prisma.InputJsonValue)
-        : Prisma.DbNull;
+      // merge, bukan replace, biar webhook_secret lama tidak hilang saat update
+      const existingAttributes =
+        (existing.attributes as SessionAttributes) || {};
+      const mergedAttributes: SessionAttributes = {
+        ...existingAttributes,
+        ...dto.attributes,
+      };
 
       const updatedSession = await this.prisma.session.update({
         where: { id },
         data: {
           engine: dto.engine,
-          attributes: attributes,
+          attributes: mergedAttributes as unknown as Prisma.InputJsonValue,
         },
       });
 
@@ -265,8 +259,8 @@ export class SessionsService implements OnModuleInit {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { auth_state, api_key, ...sessionSafe } = updatedSession;
       return sessionSafe;
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
     } catch (error) {
+      this.logger.error(`Gagal update session ${id}: ${error}`);
       throw new InternalServerErrorException('Internal server error');
     }
   }
@@ -340,9 +334,7 @@ export class SessionsService implements OnModuleInit {
         await engine.connect(s);
       } catch (err) {
         if (err instanceof AuthStateDecryptionError) {
-          // masalah konfigurasi (AUTH_STATE_ENCRYPTION_KEY hilang/berubah/data corrupt),
-          // BUKAN sesi WA yang invalid — jangan hapus auth_state, biar bisa dipulihkan
-          // begitu key yang benar dipasang kembali.
+          // masalah key, bukan sesi invalid — jangan hapus auth_state
           this.logger.error(
             `Session [${s.name}] gagal didekripsi (cek AUTH_STATE_ENCRYPTION_KEY): ${err.message}`,
           );
