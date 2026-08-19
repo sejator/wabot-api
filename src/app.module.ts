@@ -49,7 +49,7 @@ export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     consumer
       .apply(AuthMiddleware)
-      .exclude('docs', 'docs/(.*)', 'docs-json', 'health')
+      .exclude('docs', 'docs/{*path}', 'docs-json', 'health')
       .forRoutes('*');
   }
 }
