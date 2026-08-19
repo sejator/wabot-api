@@ -17,7 +17,7 @@
 						"header": [],
 						"body": {
 							"mode": "raw",
-							"raw": "{\r\n    \"name\": \"XXX\", // harus unique tanpa spasi\r\n    \"engine\": \"baileys\",\r\n    \"attributes\": {\r\n        // opsional\r\n        \"message_delay\": 15, // untuk jeda pengiriman pesan, dalam detik\r\n        \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\", // untuk semua event (status, incoming, session)\r\n        \"webhook_secret\": \"xxx\" // untuk membuat HMAC SHA256 signature\r\n    }\r\n}",
+							"raw": "{\r\n    \"name\": \"XXX\", // harus unique tanpa spasi\r\n    \"engine\": \"baileys\", // engine aktif: baileys | wwebjs | wppconnect\r\n    \"attributes\": {\r\n        // opsional\r\n        \"message_delay\": 15, // untuk jeda pengiriman pesan, dalam detik\r\n        \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\", // untuk semua event (status, incoming, session)\r\n        \"webhook_secret\": \"xxx\" // untuk membuat HMAC SHA256 signature\r\n    }\r\n}",
 							"options": {
 								"raw": {
 									"language": "json"
@@ -102,99 +102,6 @@
 					]
 				},
 				{
-					"name": "update",
-					"request": {
-						"method": "PUT",
-						"header": [],
-						"body": {
-							"mode": "raw",
-							"raw": "{\r\n    \"name\": \"XXX\", // harus unique tanpa spasi\r\n    \"engine\": \"baileys\",\r\n    \"attributes\": {\r\n        // opsional\r\n        \"message_delay\": 15, // untuk jeda pengiriman pesan, dalam detik\r\n        \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\", // untuk semua event (status, incoming, session)\r\n        \"webhook_secret\": \"xxx\" // untuk membuat HMAC SHA256 signature\r\n    }\r\n}",
-							"options": {
-								"raw": {
-									"language": "json"
-								}
-							}
-						},
-						"url": {
-							"raw": "http://localhost:3000/sessions/{{id}}",
-							"protocol": "http",
-							"host": [
-								"localhost"
-							],
-							"port": "3000",
-							"path": [
-								"sessions",
-								"{{id}}"
-							]
-						}
-					},
-					"response": [
-						{
-							"name": "success",
-							"originalRequest": {
-								"method": "PUT",
-								"header": [],
-								"body": {
-									"mode": "raw",
-									"raw": "{\r\n    \"name\": \"XXX\", // harus unique tanpa spasi\r\n    \"engine\": \"baileys\",\r\n    \"attributes\": {\r\n        // opsional\r\n        \"message_delay\": 15, // untuk jeda pengiriman pesan, dalam detik\r\n        \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\", // untuk semua event (status, incoming, session)\r\n        \"webhook_secret\": \"xxx\" // untuk membuat HMAC SHA256 signature\r\n    }\r\n}",
-									"options": {
-										"raw": {
-											"language": "json"
-										}
-									}
-								},
-								"url": {
-									"raw": "http://localhost:3000/sessions/{{id}}",
-									"protocol": "http",
-									"host": [
-										"localhost"
-									],
-									"port": "3000",
-									"path": [
-										"sessions",
-										"{{id}}"
-									]
-								}
-							},
-							"status": "OK",
-							"code": 200,
-							"_postman_previewlanguage": null,
-							"header": [
-								{
-									"key": "X-Powered-By",
-									"value": "SendNotif"
-								},
-								{
-									"key": "Content-Type",
-									"value": "application/json; charset=utf-8"
-								},
-								{
-									"key": "Content-Length",
-									"value": "423"
-								},
-								{
-									"key": "ETag",
-									"value": "W/\"1a7-D77mPIA0hKLLocoTd7ixUth+Xqs\""
-								},
-								{
-									"key": "Date",
-									"value": "Tue, 11 Nov 2025 08:33:58 GMT"
-								},
-								{
-									"key": "Connection",
-									"value": "keep-alive"
-								},
-								{
-									"key": "Keep-Alive",
-									"value": "timeout=5"
-								}
-							],
-							"cookie": [],
-							"body": "{\n    \"success\": true,\n    \"code\": 200,\n    \"data\": {\n        \"id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"engine\": \"baileys\",\n        \"attributes\": {\n            \"message_delay\": 15,\n            \"webhook_secret\": \"xxx\",\n            \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\"\n        },\n        \"connected\": false,\n        \"created_at\": \"2025-11-11T08:33:32.077Z\",\n        \"updated_at\": \"2025-11-11T08:33:58.754Z\"\n    }\n}"
-						}
-					]
-				},
-				{
 					"name": "connect",
 					"request": {
 						"method": "POST",
@@ -272,12 +179,12 @@
 					]
 				},
 				{
-					"name": "reconnect",
+					"name": "qr",
 					"request": {
-						"method": "POST",
+						"method": "GET",
 						"header": [],
 						"url": {
-							"raw": "http://localhost:3000/sessions/{{id}}/reconnect",
+							"raw": "http://localhost:3000/sessions/{{id}}/qr",
 							"protocol": "http",
 							"host": [
 								"localhost"
@@ -286,39 +193,19 @@
 							"path": [
 								"sessions",
 								"{{id}}",
-								"reconnect"
+								"qr"
 							]
 						}
 					},
 					"response": []
 				},
 				{
-					"name": "logout",
+					"name": "status",
 					"request": {
-						"method": "DELETE",
+						"method": "GET",
 						"header": [],
 						"url": {
-							"raw": "http://localhost:3000/sessions/{{id}}",
-							"protocol": "http",
-							"host": [
-								"localhost"
-							],
-							"port": "3000",
-							"path": [
-								"sessions",
-								"{{id}}"
-							]
-						}
-					},
-					"response": []
-				},
-				{
-					"name": "destroy memory",
-					"request": {
-						"method": "DELETE",
-						"header": [],
-						"url": {
-							"raw": "http://localhost:3000/sessions/{{id}}/force",
+							"raw": "http://localhost:3000/sessions/{{id}}/status",
 							"protocol": "http",
 							"host": [
 								"localhost"
@@ -327,7 +214,7 @@
 							"path": [
 								"sessions",
 								"{{id}}",
-								"force"
+								"status"
 							]
 						}
 					},
@@ -438,12 +325,105 @@
 					"response": []
 				},
 				{
-					"name": "status",
+					"name": "update",
 					"request": {
-						"method": "GET",
+						"method": "PUT",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n    \"name\": \"XXX\", // harus unique tanpa spasi\r\n    \"engine\": \"baileys\", // engine aktif: baileys | wwebjs | wppconnect\r\n    \"attributes\": {\r\n        // opsional\r\n        \"message_delay\": 15, // untuk jeda pengiriman pesan, dalam detik\r\n        \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\", // untuk semua event (status, incoming, session)\r\n        \"webhook_secret\": \"xxx\" // untuk membuat HMAC SHA256 signature\r\n    }\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "http://localhost:3000/sessions/{{id}}",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"sessions",
+								"{{id}}"
+							]
+						}
+					},
+					"response": [
+						{
+							"name": "success",
+							"originalRequest": {
+								"method": "PUT",
+								"header": [],
+								"body": {
+									"mode": "raw",
+									"raw": "{\r\n    \"name\": \"XXX\", // harus unique tanpa spasi\r\n    \"engine\": \"baileys\",\r\n    \"attributes\": {\r\n        // opsional\r\n        \"message_delay\": 15, // untuk jeda pengiriman pesan, dalam detik\r\n        \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\", // untuk semua event (status, incoming, session)\r\n        \"webhook_secret\": \"xxx\" // untuk membuat HMAC SHA256 signature\r\n    }\r\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "http://localhost:3000/sessions/{{id}}",
+									"protocol": "http",
+									"host": [
+										"localhost"
+									],
+									"port": "3000",
+									"path": [
+										"sessions",
+										"{{id}}"
+									]
+								}
+							},
+							"status": "OK",
+							"code": 200,
+							"_postman_previewlanguage": null,
+							"header": [
+								{
+									"key": "X-Powered-By",
+									"value": "SendNotif"
+								},
+								{
+									"key": "Content-Type",
+									"value": "application/json; charset=utf-8"
+								},
+								{
+									"key": "Content-Length",
+									"value": "423"
+								},
+								{
+									"key": "ETag",
+									"value": "W/\"1a7-D77mPIA0hKLLocoTd7ixUth+Xqs\""
+								},
+								{
+									"key": "Date",
+									"value": "Tue, 11 Nov 2025 08:33:58 GMT"
+								},
+								{
+									"key": "Connection",
+									"value": "keep-alive"
+								},
+								{
+									"key": "Keep-Alive",
+									"value": "timeout=5"
+								}
+							],
+							"cookie": [],
+							"body": "{\n    \"success\": true,\n    \"code\": 200,\n    \"data\": {\n        \"id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"engine\": \"baileys\",\n        \"attributes\": {\n            \"message_delay\": 15,\n            \"webhook_secret\": \"xxx\",\n            \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\"\n        },\n        \"connected\": false,\n        \"created_at\": \"2025-11-11T08:33:32.077Z\",\n        \"updated_at\": \"2025-11-11T08:33:58.754Z\"\n    }\n}"
+						}
+					]
+				},
+				{
+					"name": "reconnect",
+					"request": {
+						"method": "POST",
 						"header": [],
 						"url": {
-							"raw": "http://localhost:3000/sessions/{{id}}/status",
+							"raw": "http://localhost:3000/sessions/{{id}}/reconnect",
 							"protocol": "http",
 							"host": [
 								"localhost"
@@ -452,19 +432,39 @@
 							"path": [
 								"sessions",
 								"{{id}}",
-								"status"
+								"reconnect"
 							]
 						}
 					},
 					"response": []
 				},
 				{
-					"name": "qr",
+					"name": "logout",
 					"request": {
-						"method": "GET",
+						"method": "DELETE",
 						"header": [],
 						"url": {
-							"raw": "http://localhost:3000/sessions/{{id}}/qr",
+							"raw": "http://localhost:3000/sessions/{{id}}",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"sessions",
+								"{{id}}"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "destroy memory",
+					"request": {
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:3000/sessions/{{id}}/force",
 							"protocol": "http",
 							"host": [
 								"localhost"
@@ -473,7 +473,7 @@
 							"path": [
 								"sessions",
 								"{{id}}",
-								"qr"
+								"force"
 							]
 						}
 					},
@@ -1154,6 +1154,34 @@
 								{
 									"key": "offset",
 									"value": "0"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "retry failed webhook",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": {
+							"raw": "http://localhost:3000/webhooks/failed/:id/retry",
+							"protocol": "http",
+							"host": [
+								"localhost"
+							],
+							"port": "3000",
+							"path": [
+								"webhooks",
+								"failed",
+								":id",
+								"retry"
+							],
+							"variable": [
+								{
+									"key": "id",
+									"value": ""
 								}
 							]
 						}

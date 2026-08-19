@@ -17,25 +17,9 @@ import { UpdateSessionDto } from './dto/update-session.dto';
 export class SessionsController {
   constructor(private readonly sessions: SessionsService) {}
 
-  @Get()
-  async find(@Query('name') name?: string) {
-    if (!name) return await this.sessions.findAll();
-    return await this.sessions.find(name);
-  }
-
   @Post()
   async create(@Body() dto: CreateSessionDto) {
     return await this.sessions.create(dto);
-  }
-
-  @Get(':id/status')
-  async status(@Param('id') id: string) {
-    return await this.sessions.status(id);
-  }
-
-  @Get(':id/qr')
-  async qr(@Param('id') id: string) {
-    return await this.sessions.getQr(id);
   }
 
   @Post(':id/connect')
@@ -44,16 +28,32 @@ export class SessionsController {
     return await this.sessions.connect(id);
   }
 
-  @Post(':id/reconnect')
-  @HttpCode(200)
-  async reconnect(@Param('id') id: string) {
-    return await this.sessions.reconnect(id);
+  @Get(':id/qr')
+  async qr(@Param('id') id: string) {
+    return await this.sessions.getQr(id);
+  }
+
+  @Get(':id/status')
+  async status(@Param('id') id: string) {
+    return await this.sessions.status(id);
+  }
+
+  @Get()
+  async find(@Query('name') name?: string) {
+    if (!name) return await this.sessions.findAll();
+    return await this.sessions.find(name);
   }
 
   @Put(':id')
   @HttpCode(200)
   async update(@Param('id') id: string, @Body() dto: UpdateSessionDto) {
     return await this.sessions.update(id, dto);
+  }
+
+  @Post(':id/reconnect')
+  @HttpCode(200)
+  async reconnect(@Param('id') id: string) {
+    return await this.sessions.reconnect(id);
   }
 
   @Delete(':id')
