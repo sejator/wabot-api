@@ -4,8 +4,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import * as crypto from 'crypto';
 import { firstValueFrom } from 'rxjs';
+import {
+  signWebhookPayload,
+  buildWebhookHeaders,
+} from 'src/common/utils/webhook-signature.util';
 import {
   MessageEvent,
   MessagePayload,
@@ -111,11 +114,10 @@ export class WebhookService {
       return undefined;
     }
 
-    const body = JSON.stringify({ data: payload });
-    const signature = crypto
-      .createHmac('sha256', attributes.webhook_secret)
-      .update(body)
-      .digest('hex');
+    const { signature } = signWebhookPayload(
+      payload,
+      attributes.webhook_secret,
+    );
 
     try {
       const response = await firstValueFrom(
@@ -123,13 +125,7 @@ export class WebhookService {
           attributes.webhook_url,
           { data: payload },
           {
-            headers: {
-              'User-Agent': `SendNotif/1.0 (+${process.env.APP_URL || ''})`,
-              'X-Webhook-Event': event,
-              'X-Webhook-Signature': signature,
-              'Content-Type': 'application/json',
-              Accept: 'application/json',
-            },
+            headers: buildWebhookHeaders(event, signature),
             timeout: 10000,
           },
         ),

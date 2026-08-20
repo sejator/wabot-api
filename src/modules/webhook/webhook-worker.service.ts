@@ -2,7 +2,10 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
 import { WebhookQueueItem, WebhookQueueService } from './webhook-queue.service';
-import * as crypto from 'crypto';
+import {
+  signWebhookPayload,
+  buildWebhookHeaders,
+} from 'src/common/utils/webhook-signature.util';
 import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
 import { AxiosError } from 'axios';
 import { PrismaService } from 'src/prisma/prisma.service';
@@ -45,10 +48,7 @@ export class WebhookWorkerService implements OnModuleInit {
     const { url, secret, event, payload, isAdmin } = item;
     const retryCount = item.retryCount ?? 0;
 
-    const signature = crypto
-      .createHmac('sha256', secret)
-      .update(JSON.stringify({ data: payload }))
-      .digest('hex');
+    const { signature } = signWebhookPayload(payload, secret);
 
     try {
       const response = await firstValueFrom(
@@ -56,11 +56,7 @@ export class WebhookWorkerService implements OnModuleInit {
           url,
           { data: payload },
           {
-            headers: {
-              'X-Webhook-Event': event,
-              'X-Webhook-Signature': signature,
-              'Content-Type': 'application/json',
-            },
+            headers: buildWebhookHeaders(event, signature),
             timeout: 10000,
           },
         ),
