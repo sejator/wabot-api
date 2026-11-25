@@ -7,11 +7,7 @@ import {
 } from 'class-validator';
 
 export type PresenceType =
-  | 'typing'
-  | 'recording'
-  | 'online'
-  | 'offline'
-  | 'paused';
+  'typing' | 'recording' | 'online' | 'offline' | 'paused';
 
 export class SendPresenceDto {
   @IsString()

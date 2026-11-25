@@ -38,9 +38,7 @@ export class AuthMiddleware implements NestMiddleware, OnModuleInit {
       .map((wrapper) =>
         wrapper.metatype
           ? (Reflect.getMetadata(PATH_METADATA, wrapper.metatype) as
-              | string
-              | string[]
-              | undefined)
+              string | string[] | undefined)
           : undefined,
       )
       .map((path) => (Array.isArray(path) ? path[0] : path))
@@ -95,8 +93,7 @@ export class AuthMiddleware implements NestMiddleware, OnModuleInit {
     if (!session) return false;
 
     const body = req.body as
-      | { session_id?: string; data?: { session_id?: string }[] }
-      | undefined;
+      { session_id?: string; data?: { session_id?: string }[] } | undefined;
 
     const sessionIds = Array.isArray(body?.data)
       ? body.data.map((item) => item.session_id)

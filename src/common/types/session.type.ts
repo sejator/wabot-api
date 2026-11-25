@@ -53,9 +53,7 @@ export interface WppConnectConnector {
  * Untuk semua jenis connector
  */
 export type Connector =
-  | BaileysConnector
-  | WWebJSConnector
-  | WppConnectConnector;
+  BaileysConnector | WWebJSConnector | WppConnectConnector;
 
 export interface FormatJid {
   jid: string;

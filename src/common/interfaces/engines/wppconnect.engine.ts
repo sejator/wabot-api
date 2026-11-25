@@ -130,7 +130,7 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
   }
 
   private async handleAckMessage(session: Session, ack: Ack) {
-    let newStatus: 'sent' | 'delivered' | 'read' | 'failed' = 'sent';
+    let newStatus: 'sent' | 'delivered' | 'read' | 'failed';
     switch (ack.ack) {
       case AckType.SENT:
         newStatus = 'sent';

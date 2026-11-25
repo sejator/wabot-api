@@ -1179,8 +1179,7 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
     let about: string | null = null;
     if (statusResult.status === 'fulfilled') {
       const statusEntry = statusResult.value?.[0] as
-        | { status?: { status?: string } }
-        | undefined;
+        { status?: { status?: string } } | undefined;
       about = statusEntry?.status?.status ?? null;
     }
 

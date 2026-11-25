@@ -2,11 +2,7 @@ import type { MessageAck } from 'whatsapp-web.js';
 import WWebJS from 'whatsapp-web.js';
 
 export type statusMessageWwebjs =
-  | 'pending'
-  | 'sent'
-  | 'delivered'
-  | 'read'
-  | 'failed';
+  'pending' | 'sent' | 'delivered' | 'read' | 'failed';
 
 export function mapWwebjsStatusMessage(
   status: MessageAck,

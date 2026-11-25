@@ -98,11 +98,7 @@ export function getMessageType(
 }
 
 export type statusMessageBaileys =
-  | 'pending'
-  | 'sent'
-  | 'delivered'
-  | 'read'
-  | 'failed';
+  'pending' | 'sent' | 'delivered' | 'read' | 'failed';
 
 export function mapBaileysStatusMessage(
   status: proto.WebMessageInfo.Status,

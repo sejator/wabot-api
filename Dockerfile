@@ -1,5 +1,5 @@
 # Stage 1: Builder
-FROM node:22-slim AS builder
+FROM node:24-slim AS builder
 
 # Install openssl dan tools penting
 RUN apt-get update -y && apt-get install -y openssl
@@ -20,7 +20,7 @@ RUN npm run build
 
 
 # Stage 2: Production
-FROM node:22-slim
+FROM node:24-slim
 
 # Install openssl dan dependency Chromium (dependensi untuk WWebJS)
 RUN apt-get update && apt-get install -y \

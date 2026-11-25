@@ -89,9 +89,7 @@ export const useBaileysAuthState = async (
       if (category === 'app-state-sync-key' && revived) {
         try {
           keys[category][r.key_id] =
-            proto.Message.AppStateSyncKeyData.fromObject(
-              revived as { [k: string]: any },
-            ) as unknown as SignalDataTypeMap[typeof category];
+            proto.Message.AppStateSyncKeyData.fromObject(revived);
           continue;
         } catch {
           // fallback: biarkan berupa object biasa

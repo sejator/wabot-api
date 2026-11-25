@@ -32,7 +32,7 @@ satu engine/module inti, **konfirmasi ke user dulu** sebelum eksekusi.
 
 ## 2. Ringkasan Project
 
-Wabot API adalah **WhatsApp Notification Gateway** berbasis **NestJS 11** yang
+Wabot API adalah **WhatsApp Notification Gateway** berbasis **NestJS 12** yang
 mendukung tiga engine WhatsApp yang bisa dipilih per-session:
 
 - **Baileys** — engine utama, auth state disimpan di Postgres (Prisma), mendukung
@@ -40,7 +40,7 @@ mendukung tiga engine WhatsApp yang bisa dipilih per-session:
 - **WWebJS** (`whatsapp-web.js`) — auth state di filesystem (`.wabot_auth`).
 - **WPPConnect** — auth state di filesystem (`.wabot_auth/wppconnect`).
 
-Stack: NestJS 11, Prisma (Postgres), Redis (`ioredis`) untuk queue, `ws` untuk
+Stack: NestJS 12 (app tetap CommonJS, paket Nest ESM-only dimuat via `require(esm)` — butuh Node ≥ 24.9 untuk Jest), TypeScript 6, Prisma (Postgres), Redis (`ioredis`) untuk queue, `ws` untuk
 WebSocket realtime, `pino` untuk file logging, `class-validator`/`class-transformer`
 untuk DTO validation.
 

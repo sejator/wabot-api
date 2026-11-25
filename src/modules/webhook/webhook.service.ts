@@ -40,8 +40,7 @@ export class WebhookService {
     if (!failed) throw new NotFoundException('Failed webhook not found');
 
     const payload = failed.payload as unknown as
-      | MessagePayload
-      | SessionPayload;
+      MessagePayload | SessionPayload;
 
     const session = await this.prisma.session.findUnique({
       where: { id: payload.session_id },

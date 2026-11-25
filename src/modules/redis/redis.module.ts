@@ -34,13 +34,15 @@ export const REDLOCK = 'REDLOCK';
     {
       provide: REDIS_CLIENT,
       useFactory: () => {
+        // ioredis 6 default RESP3; pakai RESP2 biar reply (termasuk eval Redlock) sama seperti v5
+        const protocol = 2;
         const redisUrl = process.env.REDIS_URL;
         if (redisUrl) {
-          return new Redis(redisUrl);
+          return new Redis(redisUrl, { protocol });
         }
         const host = process.env.REDIS_HOST || '127.0.0.1';
         const port = parseInt(process.env.REDIS_PORT || '6379', 10);
-        return new Redis({ host, port });
+        return new Redis({ host, port, protocol });
       },
     },
     {
