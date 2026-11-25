@@ -1,6 +1,9 @@
 import { Global, Module } from '@nestjs/common';
 import Redis from 'ioredis';
 import Redlock, { CompatibleRedisClient } from 'redlock';
+import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
+
+const logger = new FileLoggerService('RedisModule');
 
 export const REDIS_CLIENT = 'REDIS_CLIENT';
 export const REDLOCK = 'REDLOCK';
@@ -55,7 +58,7 @@ export const REDLOCK = 'REDLOCK';
         });
 
         redlock.on('clientError', (err) => {
-          console.warn('Redlock clientError', err);
+          logger.warn(`Redlock clientError: ${String(err)}`);
         });
 
         return redlock;

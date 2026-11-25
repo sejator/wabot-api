@@ -234,7 +234,7 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
               process.env.NODE_ENV !== 'production'
             ) {
               const qrcodeTerminal = (await import('qrcode-terminal')).default;
-              console.log('Scan the QR code below:');
+              this.logger.log('Scan the QR code below:');
               qrcodeTerminal.generate(qr, { small: true });
             }
             clearTimeout(timeout);

@@ -110,7 +110,8 @@ export class WebhookWorkerService implements OnModuleInit {
     }
   }
 
-  private async requeueWithDelay(item: WebhookQueueItem) {
+  // non-blocking: delay dijadwalkan terpisah supaya worker tetap lanjut proses item lain
+  private requeueWithDelay(item: WebhookQueueItem): Promise<void> {
     const retry = (item.retryCount ?? 0) + 1;
 
     const delay = Math.pow(2, retry) * 1000; // exponential backoff: 2s, 4s, 8s
@@ -119,11 +120,14 @@ export class WebhookWorkerService implements OnModuleInit {
       `Retry webhook ${item.event} -> ${item.url} dalam ${delay / 1000}s (percobaan ${retry})`,
     );
 
-    await new Promise((resolve) => setTimeout(resolve, delay));
+    setTimeout(() => {
+      this.queue.enqueue({ ...item, retryCount: retry }).catch((err) => {
+        this.logger.error(
+          `Gagal requeue webhook ${item.event} -> ${item.url}: ${(err as Error).message}`,
+        );
+      });
+    }, delay);
 
-    await this.queue.enqueue({
-      ...item,
-      retryCount: retry,
-    });
+    return Promise.resolve();
   }
 }

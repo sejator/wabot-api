@@ -1,4 +1,7 @@
 import * as crypto from 'crypto';
+import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
+
+const logger = new FileLoggerService('CryptoUtil');
 
 /** Enkripsi at-rest (AES-256-GCM) untuk auth_state/auth_keys, key dari AUTH_STATE_ENCRYPTION_KEY */
 
@@ -46,7 +49,7 @@ export function encryptForStorage(value: unknown): unknown {
   const key = getKey();
   if (!key) {
     if (!warnedMissingKey) {
-      console.warn(
+      logger.warn(
         'AUTH_STATE_ENCRYPTION_KEY tidak diset/tidak valid (harus 32 bytes base64) — auth state disimpan plaintext.',
       );
       warnedMissingKey = true;

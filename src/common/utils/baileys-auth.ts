@@ -10,6 +10,9 @@ import type { Prisma } from 'generated/prisma';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { Mutex } from 'async-mutex';
 import { encryptForStorage, decryptFromStorage } from './crypto.util';
+import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
+
+const logger = new FileLoggerService('BaileysAuthState');
 
 /**
  * Refactored Baileys auth state helper using PrismaClient typed.
@@ -130,7 +133,7 @@ export const useBaileysAuthState = async (
     try {
       lock = await redlock.acquire([resource], ttl);
     } catch (err) {
-      console.warn(
+      logger.warn(
         `Redlock.acquire failed for session ${session_id}, fallback ke local mutex: ${String(
           err,
         )}`,
@@ -158,7 +161,7 @@ export const useBaileysAuthState = async (
         try {
           await redlock.release(lock);
         } catch (releaseErr) {
-          console.warn(
+          logger.warn(
             `Failed to release redlock for session ${session_id}: ${String(
               releaseErr,
             )}`,

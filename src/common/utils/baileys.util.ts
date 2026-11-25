@@ -1,5 +1,8 @@
 import { proto, WAMessage } from 'baileys';
 import type { BaileysEventMap, WASocket } from 'baileys';
+import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
+
+const logger = new FileLoggerService('BaileysUtil');
 
 /**
  * Format nomor telepon menjadi JID WhatsApp.
@@ -160,13 +163,13 @@ export async function destroyAllListeners(sock: WASocket) {
     try {
       sock.ev.removeAllListeners(ev);
     } catch (err) {
-      console.warn(`Gagal menghapus listener untuk ${ev}:`, err);
+      logger.warn(`Gagal menghapus listener untuk ${ev}: ${String(err)}`);
     }
   }
 
   try {
     await sock.ws.close();
   } catch (err) {
-    console.warn('Gagal menutup WebSocket:', err);
+    logger.warn(`Gagal menutup WebSocket: ${String(err)}`);
   }
 }

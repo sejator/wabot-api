@@ -27,13 +27,12 @@ import {
 } from 'src/common/utils/crypto.util';
 
 /**
- * SessionsService (authState berbasis database) yang mendukung engine:
- * - "baileys"
- * - "wwebjs"
+ * SessionsService — lifecycle session untuk engine "baileys", "wwebjs",
+ * dan "wppconnect".
  *
  * Catatan penting:
- * - authState disimpan di database (pada kolom JSON: session.authState).
- *   Untuk lingkungan produksi, sangat disarankan agar data ini dienkripsi.
+ * - Baileys: auth state di DB (creds terenkripsi di `session.auth_state`,
+ *   key granular di tabel `auth_keys`). WWebJS/WPPConnect: di filesystem.
  * - Pastikan hanya satu proses yang melakukan koneksi ke sebuah sesi
  *   pada waktu yang sama (gunakan Redis lock atau DB advisory lock
  *   jika aplikasi berjalan di beberapa instance).
@@ -216,7 +215,7 @@ export class SessionsService implements OnModuleInit {
       // api_key hanya ditampilkan sekali saat session baru dibuat
       return isNew ? { ...sessionSafe, api_key } : sessionSafe;
     } catch (error) {
-      console.error('Error saat create/update session:', error);
+      this.logger.error(`Gagal create/update session ${dto.name}: ${error}`);
       throw new InternalServerErrorException('Internal server error');
     }
   }
