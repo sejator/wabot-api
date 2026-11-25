@@ -204,6 +204,7 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
+      await this.refundQuota(dto.session_id);
       this.logger.error(`Gagal kirim dokumen: ${errorMsg}`);
 
       const message = await this.prisma.message.update({
@@ -324,6 +325,7 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
+      await this.refundQuota(dto.session_id);
       this.logger.error(`Gagal kirim dokumen: ${errorMsg}`);
 
       const message = await this.prisma.message.update({
@@ -450,6 +452,7 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
+      await this.refundQuota(dto.session_id);
       this.logger.error(`Gagal kirim dokumen: ${errorMsg}`);
 
       const message = await this.prisma.message.update({
@@ -577,6 +580,7 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
+      await this.refundQuota(dto.session_id);
       this.logger.error(`Gagal kirim dokumen: ${errorMsg}`);
 
       const message = await this.prisma.message.update({
@@ -684,6 +688,7 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
+      await this.refundQuota(dto.session_id);
       this.logger.error(`Gagal kirim lokasi: ${errorMsg}`);
 
       const message = await this.prisma.message.update({
@@ -790,6 +795,7 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
+      await this.refundQuota(dto.session_id);
       this.logger.error(`Gagal kirim kontak: ${errorMsg}`);
 
       const message = await this.prisma.message.update({
@@ -895,6 +901,7 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
         .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
+      await this.refundQuota(dto.session_id);
       this.logger.error(`Gagal kirim stiker: ${errorMsg}`);
 
       const message = await this.prisma.message.update({

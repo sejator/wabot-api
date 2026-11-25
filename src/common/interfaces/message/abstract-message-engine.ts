@@ -5,6 +5,7 @@ import { Message } from 'generated/prisma';
 import { Connector } from 'src/common/types/session.type';
 import { ConnectorRegistry } from '../engines/connector-registry.service';
 import { sanitizeMessage } from 'src/common/utils/message.util';
+import { incrementQuota } from 'src/common/utils/quota.util';
 
 export abstract class AbstractMessageEngine {
   protected readonly logger: FileLoggerService;
@@ -87,6 +88,22 @@ export abstract class AbstractMessageEngine {
       throw new Error(`Connector not found for session ${sessionId}`);
 
     return connector;
+  }
+
+  /**
+   * Kembalikan 1 kuota saat pengiriman async gagal (kuota sudah dipotong di
+   * MessagesService sebelum dispatch). Best-effort, tidak melempar error.
+   */
+  protected async refundQuota(sessionId: string): Promise<void> {
+    try {
+      const attributes = await incrementQuota(this.prisma, sessionId);
+      const connector = this.connectorRegistry.get(sessionId);
+      if (attributes && connector) connector.sessionAttributes = attributes;
+    } catch (err) {
+      this.logger.error(
+        `Gagal refund kuota session ${sessionId}: ${(err as Error).message}`,
+      );
+    }
   }
 
   /**

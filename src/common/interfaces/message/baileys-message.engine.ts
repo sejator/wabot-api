@@ -209,6 +209,7 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
+      await this.refundQuota(dto.session_id);
       this.logger.error(`Gagal kirim teks: ${errorMsg}`);
 
       const message = await this.prisma.message.update({
@@ -332,6 +333,7 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
+      await this.refundQuota(dto.session_id);
       this.logger.error(`Gagal kirim gambar: ${errorMsg}`);
 
       const message = await this.prisma.message.update({
@@ -456,6 +458,7 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
+      await this.refundQuota(dto.session_id);
       this.logger.error(`Gagal kirim video: ${errorMsg}`);
 
       const message = await this.prisma.message.update({
@@ -596,6 +599,7 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
+      await this.refundQuota(dto.session_id);
       this.logger.error(`Gagal kirim dokumen: ${errorMsg}`);
 
       const message = await this.prisma.message.update({
@@ -711,6 +715,7 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
+      await this.refundQuota(dto.session_id);
       this.logger.error(`Gagal kirim lokasi: ${errorMsg}`);
 
       const message = await this.prisma.message.update({
@@ -825,6 +830,7 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
+      await this.refundQuota(dto.session_id);
       this.logger.error(`Gagal kirim kontak: ${errorMsg}`);
 
       const message = await this.prisma.message.update({
@@ -934,6 +940,7 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
         .catch(() => {});
     } catch (error) {
       const errorMsg = stringifyError(error);
+      await this.refundQuota(dto.session_id);
       this.logger.error(`Gagal kirim stiker: ${errorMsg}`);
 
       const message = await this.prisma.message.update({

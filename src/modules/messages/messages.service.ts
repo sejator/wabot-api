@@ -62,9 +62,7 @@ export class MessagesService {
 
   /** Kirim pesan teks */
   async sendMessage(dto: CreateMessageDto) {
-    try {
-      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
-      await this.sessions.consumeQuota(dto.session_id);
+    return this.runWithQuota(dto.session_id, 'message', async (connector) => {
       dto.message = removeHtmlEntities(dto.message);
 
       return dispatchByEngine(connector, {
@@ -81,15 +79,11 @@ export class MessagesService {
           return this.wppconnectMessage.getSanitizedMessage(msg);
         },
       });
-    } catch (error: unknown) {
-      return this.handleError(error, dto.session_id, 'message');
-    }
+    });
   }
 
   async sendImage(dto: CreateImageMessageDto) {
-    try {
-      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
-      await this.sessions.consumeQuota(dto.session_id);
+    return this.runWithQuota(dto.session_id, 'image', async (connector) => {
       dto.caption = removeHtmlEntities(dto.caption);
 
       return dispatchByEngine(connector, {
@@ -106,15 +100,11 @@ export class MessagesService {
           return this.wppconnectMessage.getSanitizedMessage(msg);
         },
       });
-    } catch (error: unknown) {
-      return this.handleError(error, dto.session_id, 'image');
-    }
+    });
   }
 
   async sendVideo(dto: CreateVideoMessageDto) {
-    try {
-      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
-      await this.sessions.consumeQuota(dto.session_id);
+    return this.runWithQuota(dto.session_id, 'video', async (connector) => {
       dto.caption = removeHtmlEntities(dto.caption);
 
       return dispatchByEngine(connector, {
@@ -131,15 +121,11 @@ export class MessagesService {
           return this.wppconnectMessage.getSanitizedMessage(msg);
         },
       });
-    } catch (error: unknown) {
-      return this.handleError(error, dto.session_id, 'video');
-    }
+    });
   }
 
   async sendDocument(dto: CreateDocumentMessageDto) {
-    try {
-      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
-      await this.sessions.consumeQuota(dto.session_id);
+    return this.runWithQuota(dto.session_id, 'document', async (connector) => {
       dto.caption = removeHtmlEntities(dto.caption);
 
       return dispatchByEngine(connector, {
@@ -156,16 +142,11 @@ export class MessagesService {
           return this.wppconnectMessage.getSanitizedMessage(msg);
         },
       });
-    } catch (error: unknown) {
-      return this.handleError(error, dto.session_id, 'document');
-    }
+    });
   }
 
   async sendLocation(dto: CreateLocationMessageDto) {
-    try {
-      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
-      await this.sessions.consumeQuota(dto.session_id);
-
+    return this.runWithQuota(dto.session_id, 'location', async (connector) => {
       return dispatchByEngine(connector, {
         baileys: async () => {
           const msg = await this.baileysMessage.sendLocation(dto);
@@ -180,15 +161,11 @@ export class MessagesService {
           return this.wppconnectMessage.getSanitizedMessage(msg);
         },
       });
-    } catch (error: unknown) {
-      return this.handleError(error, dto.session_id, 'location');
-    }
+    });
   }
 
   async sendContact(dto: CreateContactMessageDto) {
-    try {
-      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
-      await this.sessions.consumeQuota(dto.session_id);
+    return this.runWithQuota(dto.session_id, 'contact', async (connector) => {
       dto.contactName = removeHtmlEntities(dto.contactName);
 
       return dispatchByEngine(connector, {
@@ -205,16 +182,11 @@ export class MessagesService {
           return this.wppconnectMessage.getSanitizedMessage(msg);
         },
       });
-    } catch (error: unknown) {
-      return this.handleError(error, dto.session_id, 'contact');
-    }
+    });
   }
 
   async sendSticker(dto: CreateStickerMessageDto) {
-    try {
-      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
-      await this.sessions.consumeQuota(dto.session_id);
-
+    return this.runWithQuota(dto.session_id, 'sticker', async (connector) => {
       return dispatchByEngine(connector, {
         baileys: async () => {
           const msg = await this.baileysMessage.sendSticker(dto);
@@ -229,57 +201,44 @@ export class MessagesService {
           return this.wppconnectMessage.getSanitizedMessage(msg);
         },
       });
-    } catch (error: unknown) {
-      return this.handleError(error, dto.session_id, 'sticker');
-    }
+    });
   }
 
   /** Kirim status presence (typing/recording/online/offline/paused) */
   async sendPresence(dto: SendPresenceDto) {
-    try {
-      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
-      await this.sessions.consumeQuota(dto.session_id);
-
-      return await dispatchByEngine(connector, {
+    return this.runWithQuota(dto.session_id, 'presence', async (connector) => {
+      return dispatchByEngine(connector, {
         baileys: () => this.baileysMessage.sendPresence(dto),
         wwebjs: () => this.wwebjsMessage.sendPresence(dto),
         wppconnect: () => this.wppconnectMessage.sendPresence(dto),
       });
-    } catch (error: unknown) {
-      return this.handleError(error, dto.session_id, 'presence');
-    }
+    });
   }
 
   /** Kirim/hapus reaksi emoji ke sebuah pesan */
   async sendReaction(dto: SendReactionDto) {
-    try {
-      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
-      await this.sessions.consumeQuota(dto.session_id);
-
-      return await dispatchByEngine(connector, {
+    return this.runWithQuota(dto.session_id, 'reaction', async (connector) => {
+      return dispatchByEngine(connector, {
         baileys: () => this.baileysMessage.sendReaction(dto),
         wwebjs: () => this.wwebjsMessage.sendReaction(dto),
         wppconnect: () => this.wppconnectMessage.sendReaction(dto),
       });
-    } catch (error: unknown) {
-      return this.handleError(error, dto.session_id, 'reaction');
-    }
+    });
   }
 
   /** Hapus/revoke pesan yang sudah dikirim */
   async deleteMessage(dto: DeleteMessageDto) {
-    try {
-      const connector = this.connectorRegistry.getOrThrow(dto.session_id);
-      await this.sessions.consumeQuota(dto.session_id);
-
-      return await dispatchByEngine(connector, {
-        baileys: () => this.baileysMessage.deleteMessage(dto),
-        wwebjs: () => this.wwebjsMessage.deleteMessage(dto),
-        wppconnect: () => this.wppconnectMessage.deleteMessage(dto),
-      });
-    } catch (error: unknown) {
-      return this.handleError(error, dto.session_id, 'delete-message');
-    }
+    return this.runWithQuota(
+      dto.session_id,
+      'delete-message',
+      async (connector) => {
+        return dispatchByEngine(connector, {
+          baileys: () => this.baileysMessage.deleteMessage(dto),
+          wwebjs: () => this.wwebjsMessage.deleteMessage(dto),
+          wppconnect: () => this.wppconnectMessage.deleteMessage(dto),
+        });
+      },
+    );
   }
 
   /** Kirim ke banyak penerima */
@@ -343,6 +302,26 @@ export class MessagesService {
       });
     } catch (error: unknown) {
       return this.handleError(error, dto.session_id, 'mark-as-read');
+    }
+  }
+
+  /**
+   * Jalankan pengiriman yang memotong kuota. Kalau gagal (sinkron), kuota
+   * dikembalikan; kegagalan async ditangani refund di message-engine.
+   */
+  private async runWithQuota<T>(
+    sessionId: string,
+    type: string,
+    send: (connector: Connector) => Promise<T>,
+  ): Promise<T> {
+    let consumed = false;
+    try {
+      const connector = this.connectorRegistry.getOrThrow(sessionId);
+      consumed = await this.sessions.consumeQuota(sessionId);
+      return await send(connector);
+    } catch (error: unknown) {
+      if (consumed) await this.sessions.refundQuota(sessionId);
+      return this.handleError(error, sessionId, type);
     }
   }
 

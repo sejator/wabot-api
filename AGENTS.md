@@ -154,7 +154,9 @@ bersihkan `AuthKey` & registry).
 `executeWithEngine` (dispatch by `connector.engine`) → message-engine spesifik →
 `getSanitizedMessage`. Kalau error adalah `Boom` dengan
 `DisconnectReason.loggedOut`, session otomatis di-`forceDelete` — pola ini
-menandakan WA session sudah invalid dan tidak bisa dipakai lagi.
+menandakan WA session sudah invalid dan tidak bisa dipakai lagi. Kuota dipotong
+sebelum dispatch (`consumeQuota`) dan dikembalikan kalau pengiriman gagal —
+sinkron di `MessagesService.runWithQuota`, async di `refundQuota` message-engine.
 
 **Webhook outbound:** satu URL per-session (`attributes.webhook_url`, murni
 per-session, tidak ada fallback global di `.env`) untuk semua event — status

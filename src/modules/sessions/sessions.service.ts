@@ -25,6 +25,7 @@ import {
   generateWebhookSecret,
   AuthStateDecryptionError,
 } from 'src/common/utils/crypto.util';
+import { decrementQuota, incrementQuota } from 'src/common/utils/quota.util';
 
 /**
  * SessionsService — lifecycle session untuk engine "baileys", "wwebjs",
@@ -124,8 +125,11 @@ export class SessionsService implements OnModuleInit {
     };
   }
 
-  /** Cek & kurangi kuota kirim pesan session (quota null = unlimited) */
-  async consumeQuota(session_id: string): Promise<void> {
+  /**
+   * Cek & kurangi kuota kirim pesan session (quota null = unlimited).
+   * Return true kalau kuota benar-benar dipotong (perlu di-refund kalau kirim gagal).
+   */
+  async consumeQuota(session_id: string): Promise<boolean> {
     const session = await this.prisma.session.findUnique({
       where: { id: session_id },
       select: { attributes: true },
@@ -133,31 +137,36 @@ export class SessionsService implements OnModuleInit {
     if (!session) throw new NotFoundException('Session not found');
 
     const attributes = (session.attributes as SessionAttributes) || {};
-    if (attributes.quota === null || attributes.quota === undefined) return;
+    if (attributes.quota === null || attributes.quota === undefined) {
+      return false;
+    }
 
     // decrement atomik di DB + RETURNING, biar tidak race dan tidak perlu re-fetch
-    const updated = await this.prisma.$queryRaw<
-      { attributes: SessionAttributes }[]
-    >`
-      UPDATE sessions
-      SET attributes = jsonb_set(
-        attributes,
-        '{quota}',
-        to_jsonb((attributes->>'quota')::int - 1)
-      )
-      WHERE id = ${session_id}
-        AND (attributes->>'quota')::int > 0
-      RETURNING attributes
-    `;
-
-    if (updated.length === 0) {
+    const updated = await decrementQuota(this.prisma, session_id);
+    if (!updated) {
       throw new ForbiddenException('Kuota pengiriman pesan sudah habis');
     }
 
-    const connector = this.connectorRegistry.get(session_id);
-    if (connector) {
-      connector.sessionAttributes = updated[0].attributes;
+    this.syncConnectorAttributes(session_id, updated);
+    return true;
+  }
+
+  /** Kembalikan 1 kuota saat pengiriman gagal (best-effort, tidak melempar error) */
+  async refundQuota(session_id: string): Promise<void> {
+    try {
+      const updated = await incrementQuota(this.prisma, session_id);
+      if (updated) this.syncConnectorAttributes(session_id, updated);
+    } catch (err) {
+      this.logger.error(`Gagal refund kuota session ${session_id}: ${err}`);
     }
+  }
+
+  private syncConnectorAttributes(
+    session_id: string,
+    attributes: SessionAttributes,
+  ): void {
+    const connector = this.connectorRegistry.get(session_id);
+    if (connector) connector.sessionAttributes = attributes;
   }
 
   async find(name: string) {
