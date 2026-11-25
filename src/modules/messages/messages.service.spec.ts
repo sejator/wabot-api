@@ -7,7 +7,7 @@ import { WWebJSMessageEngine } from 'src/common/interfaces/message/wwebjs-messag
 import { WppConnectMessageEngine } from 'src/common/interfaces/message/wppconnect-message.engine';
 import { SessionsService } from 'src/modules/sessions/sessions.service';
 import { PrismaService } from 'src/prisma/prisma.service';
-import { CreateMessageDto } from './dto';
+import { CreateMessageDto, ReplyMessageDto } from './dto';
 
 type AsyncFn = (...args: any[]) => Promise<any>;
 
@@ -78,5 +78,20 @@ describe('MessagesService', () => {
       id: 'm1',
     });
     expect(sessions.refundQuota).not.toHaveBeenCalled();
+  });
+
+  it('sendReply meneruskan message_id ke engine sendText', async () => {
+    sessions.consumeQuota.mockResolvedValue(false);
+    baileys.sendText.mockResolvedValue({ id: 'm2' });
+    const reply: ReplyMessageDto = {
+      ...dto,
+      phone: '628123@lid',
+      message_id: 'WAMSG1',
+    };
+
+    await service.sendReply(reply);
+    expect(baileys.sendText).toHaveBeenCalledWith(
+      expect.objectContaining({ message_id: 'WAMSG1', phone: '628123@lid' }),
+    );
   });
 });

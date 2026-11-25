@@ -61,6 +61,25 @@ export abstract class AbstractMessageEngine {
     isGroup?: boolean,
   ): Promise<{ connector: Connector | null; jid: string | null }>;
 
+  /**
+   * Target JID untuk sendText. Kalau reply (ada message_id) dan phone sudah
+   * berupa JID dari payload webhook, pakai apa adanya (bisa @lid).
+   */
+  protected async resolveTextTarget(dto: {
+    session_id: string;
+    phone: string;
+    isGroup?: boolean;
+    message_id?: string;
+  }): Promise<{ connector: Connector | null; jid: string | null }> {
+    if (dto.message_id && dto.phone.includes('@')) {
+      return {
+        connector: this.connectorRegistry.get(dto.session_id),
+        jid: dto.phone,
+      };
+    }
+    return this.verifyJid(dto.session_id, dto.phone, dto.isGroup);
+  }
+
   /** Verifikasi JID, lempar NotFoundException kalau session/nomor tidak valid */
   protected async requireConnectorAndJid(
     sessionId: string,

@@ -1,14 +1,8 @@
-import { HttpService } from '@nestjs/axios';
 import {
   BadRequestException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { firstValueFrom } from 'rxjs';
-import {
-  signWebhookPayload,
-  buildWebhookHeaders,
-} from 'src/common/utils/webhook-signature.util';
 import {
   MessageEvent,
   MessagePayload,
@@ -16,7 +10,6 @@ import {
   SessionPayload,
 } from 'src/common/types/wabot-event.types';
 import { SessionAttributes } from 'src/common/types/session.type';
-import { AxiosError } from 'axios';
 import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { WebhookQueueService } from './webhook-queue.service';
@@ -26,7 +19,6 @@ export class WebhookService {
   private readonly logger = new FileLoggerService(WebhookService.name);
 
   constructor(
-    private readonly httpService: HttpService,
     private readonly prisma: PrismaService,
     private readonly queue: WebhookQueueService,
   ) {}
@@ -90,11 +82,16 @@ export class WebhookService {
     await this.webhookServerAdmin(event, payload, attributes);
   }
 
+  /**
+   * Webhook pesan masuk — asinkron lewat queue (retry + dead-letter).
+   * Response body webhook tidak lagi dipakai untuk auto-reply; client
+   * membalas lewat endpoint POST /send/reply.
+   */
   async incomingMessage(
     event: MessageEvent,
     sessionId: string,
     payload: SessionPayload | MessagePayload,
-  ): Promise<string | undefined> {
+  ): Promise<void> {
     const session = await this.prisma.session.findUnique({
       where: { id: sessionId },
       select: { attributes: true },
@@ -104,51 +101,24 @@ export class WebhookService {
 
     if (attributes.quota === 0) {
       this.logger.warn(`[QUOTA] Session ${sessionId} kuota habis`);
-      return undefined;
+      return;
     }
 
     if (!attributes.webhook_secret) {
       this.logger.warn(
         `webhook_secret belum diset untuk session, webhook incoming dibatalkan: ${sessionId}`,
       );
-      return undefined;
+      return;
     }
 
-    const { signature } = signWebhookPayload(
+    await this.queue.enqueue({
+      url: attributes.webhook_url,
+      secret: attributes.webhook_secret,
+      event,
       payload,
-      attributes.webhook_secret,
-    );
-
-    try {
-      const response = await firstValueFrom(
-        this.httpService.post(
-          attributes.webhook_url,
-          { data: payload },
-          {
-            headers: buildWebhookHeaders(event, signature),
-            timeout: 10000,
-          },
-        ),
-      );
-
-      const body = response.data as { success: boolean; message: string };
-      if (!body.success) {
-        this.logger.error(
-          `[DEVICE] Incoming -> ${attributes.webhook_url} gagal untuk session ${sessionId}: ${response.data}`,
-        );
-        return undefined;
-      }
-
-      return body.message;
-    } catch (error) {
-      const err = error as AxiosError;
-      this.logger.error(
-        `[DEVICE] Incoming -> ${attributes.webhook_url} gagal untuk session ${sessionId}: ${
-          err.response?.status || err.message
-        }`,
-      );
-      return undefined;
-    }
+      isAdmin: false,
+      createdAt: Date.now(),
+    });
   }
 
   /**

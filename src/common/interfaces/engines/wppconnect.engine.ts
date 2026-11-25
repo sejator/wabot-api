@@ -20,11 +20,7 @@ import {
   Message as WppMessage,
   Whatsapp as WppClient,
 } from '@wppconnect-team/wppconnect';
-import {
-  delay,
-  formatDateTime,
-  stringifyError,
-} from 'src/common/utils/general.util';
+import { formatDateTime, stringifyError } from 'src/common/utils/general.util';
 import { wabot } from 'src/common/events/wabot.events';
 import {
   MessagePayload,
@@ -201,11 +197,7 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
     }
   }
 
-  private async handleIncomingMessage(
-    session: Session,
-    message: WppMessage,
-    client: WppClient,
-  ) {
+  private async handleIncomingMessage(session: Session, message: WppMessage) {
     if (message.body && !message.isGroupMsg) {
       // siapkan payload untuk webhook
       const messageTimestamp = new Date();
@@ -223,36 +215,12 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
         updated_at: formatDateTime(messageTimestamp),
       };
 
-      const response = await this.webhook.incomingMessage(
+      // webhook asinkron lewat queue; balasan dikirim client via /send/reply
+      await this.webhook.incomingMessage(
         'message.incoming',
         session.id,
         payload,
       );
-
-      if (response === undefined) return;
-
-      // Kirim balasan otomatis
-      await client.startTyping(message.from);
-      await delay(500);
-      await client.setOnlinePresence(true);
-      await delay(1000);
-      await client.stopTyping(message.from);
-
-      await client.sendText(message.from, response, {
-        quotedMsg: message.id,
-      });
-      await client.sendSeen(message.from);
-
-      // untuk update quota di dashboard admin
-      const payloadSent = {
-        ...payload,
-        to: payload.from,
-        is_webhook_success: true,
-      };
-
-      this.webhook
-        .webhookServerAdmin('message.updated', payloadSent)
-        .catch(() => {});
     }
   }
 
@@ -325,7 +293,7 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
         });
 
         client.onMessage((message) => {
-          void this.handleIncomingMessage(session, message, client);
+          void this.handleIncomingMessage(session, message);
         });
 
         const isConnected = await client.isConnected();

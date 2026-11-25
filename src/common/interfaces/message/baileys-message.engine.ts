@@ -1,9 +1,12 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type Redis from 'ioredis';
+import { REDIS_CLIENT } from 'src/modules/redis/redis.module';
 import { AbstractMessageEngine } from './abstract-message-engine';
 import { PrismaService } from 'src/prisma/prisma.service';
 import {
   extractMessageBaileys,
   formatPhoneToJid,
+  getCachedIncomingMessage,
   mapBaileysStatusMessage,
 } from 'src/common/utils/baileys.util';
 import {
@@ -12,11 +15,10 @@ import {
   formatDateTime,
   stringifyError,
 } from 'src/common/utils/general.util';
-import { proto, WASocket } from 'baileys';
+import { proto, WAMessage, WASocket } from 'baileys';
 import {
   CreateDocumentMessageDto,
   CreateImageMessageDto,
-  CreateMessageDto,
   CreateVideoMessageDto,
   CreateLocationMessageDto,
   CreateContactMessageDto,
@@ -24,6 +26,7 @@ import {
   SendPresenceDto,
   SendReactionDto,
   DeleteMessageDto,
+  TextMessageInput,
 } from 'src/modules/messages/dto';
 import {
   DeleteChatDto,
@@ -46,8 +49,34 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
     readonly prisma: PrismaService,
     readonly webhook: WebhookService,
     connectorRegistry: ConnectorRegistry<BaileysConnector>,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) {
     super(prisma, connectorRegistry, 'BaileysMessageEngine');
+  }
+
+  /** Pesan asli untuk quoted reply (dari cache Redis), null kalau tidak ada */
+  private async getQuotedMessage(
+    sessionId: string,
+    messageId: string,
+  ): Promise<WAMessage | null> {
+    try {
+      const quoted = await getCachedIncomingMessage(
+        this.redis,
+        sessionId,
+        messageId,
+      );
+      if (!quoted) {
+        this.logger.warn(
+          `Pesan ${messageId} tidak ada di cache, reply dikirim tanpa quote`,
+        );
+      }
+      return quoted;
+    } catch (err) {
+      this.logger.warn(
+        `Gagal ambil cache pesan ${messageId}: ${(err as Error).message}`,
+      );
+      return null;
+    }
   }
 
   getSanitizedMessage(message: Message) {
@@ -123,12 +152,11 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
    * @param dto Data pesan
    * @returns Pesan yang berhasil dikirim
    */
-  async sendText(dto: CreateMessageDto) {
-    const { connector, jid } = await this.verifyJid(
-      dto.session_id,
-      dto.phone,
-      dto.isGroup,
-    );
+  async sendText(dto: TextMessageInput) {
+    const { connector, jid } = (await this.resolveTextTarget(dto)) as {
+      connector: BaileysConnector | null;
+      jid: string | null;
+    };
 
     if (!connector) throw new NotFoundException('Session not connected');
     if (!jid)
@@ -161,7 +189,7 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
    * @returns Promise<void>
    */
   private async sendTextAsync(
-    dto: CreateMessageDto,
+    dto: TextMessageInput,
     messageId: string,
     jid: string,
     connector: BaileysConnector,
@@ -173,7 +201,22 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
       if (messageDelay > 0) await delay(messageDelay);
 
       await this.sendTyping(wabot, jid, 'text');
-      const result = await wabot.sendMessage(jid, { text: dto.message });
+      const quoted = dto.message_id
+        ? await this.getQuotedMessage(dto.session_id, dto.message_id)
+        : null;
+      const result = await wabot.sendMessage(
+        jid,
+        { text: dto.message },
+        quoted ? { quoted } : undefined,
+      );
+      if (dto.message_id) {
+        const key = quoted?.key ?? {
+          remoteJid: jid,
+          id: dto.message_id,
+          fromMe: false,
+        };
+        await wabot.readMessages([key]).catch(() => {});
+      }
 
       const extract = extractMessageBaileys(result);
       const status = mapBaileysStatusMessage(

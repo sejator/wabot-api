@@ -15,7 +15,6 @@ import type { Client, Message, MessageAck } from 'whatsapp-web.js';
 import WWebJS from 'whatsapp-web.js';
 import QRCode from 'qrcode';
 import {
-  delay,
   formatDateTime,
   getAppVersion,
   stringifyError,
@@ -207,33 +206,12 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
         ),
       };
 
-      const response = await this.webhook.incomingMessage(
+      // webhook asinkron lewat queue; balasan dikirim client via /send/reply
+      await this.webhook.incomingMessage(
         'message.incoming',
         sessionId,
         payload,
       );
-
-      if (response === undefined) return;
-
-      const chat = await msg.getChat();
-      await chat.sendStateTyping();
-      await delay(2000);
-      await chat.clearState();
-
-      // Kirim balasan otomatis
-      await msg.reply(response);
-      await connector.wabot.sendSeen(msg.from);
-
-      // untuk update quota di dashboard admin
-      const payloadSent = {
-        ...payload,
-        to: payload.from,
-        is_webhook_success: true,
-      };
-
-      this.webhook
-        .webhookServerAdmin('message.updated', payloadSent)
-        .catch(() => {});
     }
   }
 

@@ -11,6 +11,8 @@ import { SendPresenceDto } from './send-presence.dto';
 import { SendReactionDto } from './send-reaction.dto';
 import { DeleteMessageDto } from './delete-message.dto';
 import { CreateStickerMessageDto } from './create-sticker-message.dto';
+import { ReplyMessageDto } from './reply-message.dto';
+export type { TextMessageInput } from './reply-message.dto';
 
 export {
   CreateMessageDto,
@@ -26,4 +28,5 @@ export {
   SendReactionDto,
   DeleteMessageDto,
   CreateStickerMessageDto,
+  ReplyMessageDto,
 };

@@ -160,7 +160,9 @@ sinkron di `MessagesService.runWithQuota`, async di `refundQuota` message-engine
 
 **Webhook outbound:** satu URL per-session (`attributes.webhook_url`, murni
 per-session, tidak ada fallback global di `.env`) untuk semua event — status
-pesan, pesan masuk (dicek quota dulu, response body dipakai untuk auto-reply),
+pesan, pesan masuk (dicek quota dulu, asinkron lewat queue — response body
+webhook **tidak** dipakai untuk auto-reply; client membalas lewat
+`POST /send/reply` dengan `phone`=`from` & `message_id`=`id` dari payload),
 dan lifecycle session. Event dibedakan lewat header `X-Webhook-Event` & field
 `event` di body. Semua di-sign pakai `attributes.webhook_secret`.
 

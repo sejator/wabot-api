@@ -25,3 +25,11 @@ export function mapWwebjsStatusMessage(
       return 'failed';
   }
 }
+
+/**
+ * ID pesan serialized WWebJS (`fromMe_chatId_id`). Payload webhook
+ * message.incoming hanya berisi `msg.id.id`, jadi dibangun ulang di sini.
+ */
+export function toSerializedMessageId(chatId: string, messageId: string) {
+  return messageId.includes('_') ? messageId : `false_${chatId}_${messageId}`;
+}

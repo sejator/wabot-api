@@ -4,7 +4,8 @@ import { Prisma, Session } from 'generated/prisma';
 import { Inject, Optional } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import type Redlock from 'redlock';
-import { REDLOCK } from 'src/modules/redis/redis.module';
+import { REDIS_CLIENT, REDLOCK } from 'src/modules/redis/redis.module';
+import type Redis from 'ioredis';
 import QRCode from 'qrcode';
 import { Boom } from '@hapi/boom';
 import {
@@ -20,12 +21,9 @@ import {
   SessionAttributes,
 } from 'src/common/types/session.type';
 import { useBaileysAuthState } from 'src/common/utils/baileys-auth';
+import { formatDateTime, getAppVersion } from 'src/common/utils/general.util';
 import {
-  delay,
-  formatDateTime,
-  getAppVersion,
-} from 'src/common/utils/general.util';
-import {
+  cacheIncomingMessage,
   destroyAllListeners,
   mapBaileysStatusMessage,
 } from 'src/common/utils/baileys.util';
@@ -69,6 +67,7 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
     readonly prisma: PrismaService,
     private readonly connectorRegistry: ConnectorRegistry<BaileysConnector>,
     readonly webhook: WebhookService,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @Inject(REDLOCK) @Optional() readonly redlock?: Redlock,
   ) {
     super(prisma, 'BaileysEngine');
@@ -390,44 +389,21 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
                 updated_at: formatDateTime(messageTimestamp),
               };
 
-              const response = await this.webhook.incomingMessage(
+              // cache untuk quoted di /send/reply
+              cacheIncomingMessage(this.redis, session.id, msg).catch((err) => {
+                this.logger.warn(
+                  `Gagal cache pesan masuk ${msg.key.id}: ${(err as Error).message}`,
+                );
+              });
+
+              // webhook asinkron lewat queue; balasan dikirim client via /send/reply
+              await this.webhook.incomingMessage(
                 'message.incoming',
                 session.id,
                 payload,
               );
 
-              if (response === undefined) {
-                await sock.sendPresenceUpdate('unavailable');
-                return;
-              }
-
-              // Kirim balasan otomatis
-              const jid = msg.key.remoteJid!;
-              await sock.presenceSubscribe(jid);
-              await delay(500);
-              await sock.sendPresenceUpdate('composing', jid);
-              await delay(1000);
-              await sock.sendPresenceUpdate('paused', jid);
-
-              await sock.sendMessage(
-                jid,
-                { text: response },
-                {
-                  quoted: msg,
-                },
-              );
-              await sock.readMessages([msg.key]);
-
-              // untuk update quota di dashboard admin
-              const payloadSent = {
-                ...payload,
-                to: payload.from,
-                is_webhook_success: true,
-              };
-
-              this.webhook
-                .webhookServerAdmin('message.updated', payloadSent)
-                .catch(() => {});
+              await sock.sendPresenceUpdate('unavailable').catch(() => {});
             }
           }
         }

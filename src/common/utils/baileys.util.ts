@@ -1,5 +1,6 @@
-import { proto, WAMessage } from 'baileys';
+import { BufferJSON, proto, WAMessage } from 'baileys';
 import type { BaileysEventMap, WASocket } from 'baileys';
+import type Redis from 'ioredis';
 import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
 
 const logger = new FileLoggerService('BaileysUtil');
@@ -172,4 +173,33 @@ export async function destroyAllListeners(sock: WASocket) {
   } catch (err) {
     logger.warn(`Gagal menutup WebSocket: ${String(err)}`);
   }
+}
+
+const INCOMING_CACHE_TTL_SECONDS = 24 * 60 * 60;
+const incomingCacheKey = (sessionId: string, messageId: string) =>
+  `wa:incoming:${sessionId}:${messageId}`;
+
+/** Cache pesan masuk Baileys di Redis (24 jam), dipakai sebagai `quoted` saat /send/reply */
+export async function cacheIncomingMessage(
+  redis: Redis,
+  sessionId: string,
+  msg: WAMessage,
+): Promise<void> {
+  if (!msg.key.id) return;
+  await redis.set(
+    incomingCacheKey(sessionId, msg.key.id),
+    JSON.stringify(msg, BufferJSON.replacer),
+    'EX',
+    INCOMING_CACHE_TTL_SECONDS,
+  );
+}
+
+/** Ambil pesan masuk dari cache, null kalau sudah expire/tidak ada */
+export async function getCachedIncomingMessage(
+  redis: Redis,
+  sessionId: string,
+  messageId: string,
+): Promise<WAMessage | null> {
+  const raw = await redis.get(incomingCacheKey(sessionId, messageId));
+  return raw ? (JSON.parse(raw, BufferJSON.reviver) as WAMessage) : null;
 }

@@ -14,6 +14,7 @@ import {
   SendPresenceDto,
   SendReactionDto,
   DeleteMessageDto,
+  ReplyMessageDto,
 } from './dto';
 import { SessionScoped } from 'src/auth/session-scoped.decorator';
 
@@ -30,6 +31,12 @@ export class MessagesController {
   @Post('message-multiple')
   async sendTextMultiple(@Body() dto: CreateMessageMultipleDto) {
     return this.message.sendMessageMultiple(dto);
+  }
+
+  /** Balas pesan masuk, message_id & phone dari payload webhook message.incoming */
+  @Post('reply')
+  async sendReply(@Body() dto: ReplyMessageDto) {
+    return this.message.sendReply(dto);
   }
 
   @Post('image')

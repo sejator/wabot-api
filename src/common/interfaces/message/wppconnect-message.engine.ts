@@ -10,7 +10,6 @@ import {
 import {
   CreateDocumentMessageDto,
   CreateImageMessageDto,
-  CreateMessageDto,
   CreateVideoMessageDto,
   CreateLocationMessageDto,
   CreateContactMessageDto,
@@ -18,6 +17,7 @@ import {
   SendPresenceDto,
   SendReactionDto,
   DeleteMessageDto,
+  TextMessageInput,
 } from 'src/modules/messages/dto';
 import {
   DeleteChatDto,
@@ -109,12 +109,11 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
    * @param dto Data pesan
    * @returns Pesan yang berhasil dikirim
    */
-  async sendText(dto: CreateMessageDto) {
-    const { connector, jid } = await this.verifyJid(
-      dto.session_id,
-      dto.phone,
-      dto.isGroup,
-    );
+  async sendText(dto: TextMessageInput) {
+    const { connector, jid } = (await this.resolveTextTarget(dto)) as {
+      connector: WppConnectConnector | null;
+      jid: string | null;
+    };
 
     if (!connector) throw new NotFoundException('Session not connected');
     if (!jid)
@@ -147,7 +146,7 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
    * @returns Promise<void>
    */
   private async sendTextAsync(
-    dto: CreateMessageDto,
+    dto: TextMessageInput,
     messageId: string,
     jid: string,
     connector: WppConnectConnector,
@@ -159,7 +158,12 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
       if (messageDelay > 0) await delay(messageDelay);
 
       await this.sendTyping(wabot, jid, 'text');
-      const result = await wabot.sendText(jid, dto.message);
+      const result = await wabot.sendText(
+        jid,
+        dto.message,
+        dto.message_id ? { quotedMsg: dto.message_id } : undefined,
+      );
+      if (dto.message_id) await wabot.sendSeen(jid).catch(() => {});
 
       const remoteId = isString(result.chatId)
         ? result.chatId

@@ -10,7 +10,6 @@ import {
 import {
   CreateDocumentMessageDto,
   CreateImageMessageDto,
-  CreateMessageDto,
   CreateVideoMessageDto,
   CreateLocationMessageDto,
   CreateContactMessageDto,
@@ -18,6 +17,7 @@ import {
   SendPresenceDto,
   SendReactionDto,
   DeleteMessageDto,
+  TextMessageInput,
 } from 'src/modules/messages/dto';
 import {
   DeleteChatDto,
@@ -35,6 +35,7 @@ import axios from 'axios';
 import { MessagePayload } from 'src/common/types/wabot-event.types';
 import { WebhookService } from 'src/modules/webhook/webhook.service';
 import { formatPhoneToJid } from 'src/common/utils/baileys.util';
+import { toSerializedMessageId } from 'src/common/utils/wwebjs.util';
 import type { Client as WWebJSClient } from 'whatsapp-web.js';
 import WWebJS from 'whatsapp-web.js';
 const { MessageMedia } = WWebJS;
@@ -124,12 +125,11 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
    * @param dto Data pesan
    * @returns Pesan yang berhasil dikirim
    */
-  async sendText(dto: CreateMessageDto) {
-    const { connector, jid } = await this.verifyJid(
-      dto.session_id,
-      dto.phone,
-      dto.isGroup,
-    );
+  async sendText(dto: TextMessageInput) {
+    const { connector, jid } = (await this.resolveTextTarget(dto)) as {
+      connector: WWebJSConnector | null;
+      jid: string | null;
+    };
     if (!connector) throw new NotFoundException('Session not connected');
     if (!jid)
       throw new NotFoundException(
@@ -161,7 +161,7 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
    * @returns Promise<void>
    */
   private async sendTextAsync(
-    dto: CreateMessageDto,
+    dto: TextMessageInput,
     messageId: string,
     jid: string,
     connector: WWebJSConnector,
@@ -173,7 +173,14 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
       if (messageDelay > 0) await delay(messageDelay);
 
       await this.sendTyping(client, jid, 'text');
-      const sent = await client.sendMessage(jid, dto.message);
+      const sent = await client.sendMessage(
+        jid,
+        dto.message,
+        dto.message_id
+          ? { quotedMessageId: toSerializedMessageId(jid, dto.message_id) }
+          : undefined,
+      );
+      if (dto.message_id) await client.sendSeen(jid).catch(() => {});
 
       const message = await this.prisma.message.update({
         where: { id: messageId },

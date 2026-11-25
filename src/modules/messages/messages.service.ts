@@ -13,6 +13,7 @@ import {
   SendPresenceDto,
   SendReactionDto,
   DeleteMessageDto,
+  ReplyMessageDto,
 } from './dto';
 import { BaileysMessageEngine } from 'src/common/interfaces/message/baileys-message.engine';
 import { removeHtmlEntities } from 'src/common/utils/general.util';
@@ -80,6 +81,14 @@ export class MessagesService {
         },
       });
     });
+  }
+
+  /**
+   * Balas pesan masuk (quoted + tandai dibaca). Pengganti auto-reply dari
+   * response webhook; memotong kuota seperti kirim teks biasa.
+   */
+  async sendReply(dto: ReplyMessageDto) {
+    return this.sendMessage(dto);
   }
 
   async sendImage(dto: CreateImageMessageDto) {
