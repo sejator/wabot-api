@@ -1,5 +1,58 @@
 # Dokumentasi Alur WebSocket untuk Scan QR Code WhatsApp
 
+## 0. Autentikasi (wajib)
+
+Koneksi ke `/ws` wajib membawa token per-session:
+
+```
+wss://<host>/ws?token=<TOKEN>&clientId=<nama-session>
+```
+
+- `clientId` opsional; kalau diisi harus sama dengan nama session di token.
+- Token salah/kedaluwarsa → koneksi ditutup dengan code `1008 Unauthorized`.
+- Klien hanya menerima event milik session di token-nya. Session harus sudah
+  dibuat lewat REST (`POST /sessions`); `session.created` dari klien hanya
+  subscribe + connect, tidak membuat session baru.
+- Mode lama tanpa token bisa diaktifkan sementara dengan
+  `WS_AUTH_REQUIRED=false` (tidak disarankan di production).
+
+### Cara mendapatkan token
+
+**A. Lewat API (admin key):**
+
+```
+POST /sessions/:id/ws-token
+X-Api-Key: <admin key>
+{ "ttl": 3600 }   // opsional, detik, 60–86400, default 3600
+```
+
+Response `data`: `{ session_id, name, token, expires_at }` (`expires_at` = unix detik).
+
+**B. Ditandatangani sendiri** pakai `webhook_secret` session (tanpa request ke wabot-api):
+
+```
+token = base64url(JSON {"name": <nama session>, "exp": <unix detik>}) + "." +
+        hex(HMAC-SHA256(webhook_secret, <bagian pertama>))
+```
+
+`exp` maksimal 24 jam dari sekarang. Contoh PHP:
+
+```php
+$claims = rtrim(strtr(base64_encode(json_encode([
+    'name' => $sessionName,
+    'exp'  => time() + 3600,
+])), '+/', '-_'), '=');
+$token = $claims . '.' . hash_hmac('sha256', $claims, $webhookSecret);
+```
+
+### Event pesan realtime
+
+Selain event session, klien juga menerima `message.incoming` (pesan masuk) dan
+`message.updated` (status pesan keluar: sent/delivered/read/failed) dengan
+payload yang sama dengan webhook.
+
+---
+
 ## 1. connect — client terhubung ke server
 
 - Halaman Scan QR di buka otomatis memicu event `connect`.

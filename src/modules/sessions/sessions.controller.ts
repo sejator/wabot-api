@@ -12,6 +12,7 @@ import {
 import { SessionsService } from './sessions.service';
 import { CreateSessionDto } from './dto/create-session.dto';
 import { UpdateSessionDto } from './dto/update-session.dto';
+import { CreateWsTokenDto } from './dto/create-ws-token.dto';
 
 @Controller('sessions')
 export class SessionsController {
@@ -31,6 +32,13 @@ export class SessionsController {
   @Get(':id/qr')
   async qr(@Param('id') id: string) {
     return await this.sessions.getQr(id);
+  }
+
+  /** Token sementara untuk koneksi WebSocket /ws (query ?token=) */
+  @Post(':id/ws-token')
+  @HttpCode(200)
+  async wsToken(@Param('id') id: string, @Body() dto: CreateWsTokenDto) {
+    return await this.sessions.createWsToken(id, dto.ttl);
   }
 
   @Get(':id/status')

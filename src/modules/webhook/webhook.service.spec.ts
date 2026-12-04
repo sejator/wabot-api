@@ -4,6 +4,7 @@ import { WebhookService } from './webhook.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { WebhookQueueService } from './webhook-queue.service';
 import { MessagePayload } from 'src/common/types/wabot-event.types';
+import { wabot } from 'src/common/events/wabot.events';
 
 type AsyncFn = (...args: any[]) => Promise<any>;
 
@@ -70,11 +71,16 @@ describe('WebhookService', () => {
       expect(enqueue).not.toHaveBeenCalled();
     });
 
-    it('skip kalau webhook_url belum diset', async () => {
+    it('skip kalau webhook_url belum diset, tapi tetap emit ke WebSocket', async () => {
       findUnique.mockResolvedValue({ attributes: {} });
+      const listener = jest.fn();
+      wabot.on('message.incoming', listener);
 
       await service.incomingMessage('message.incoming', 's1', payload);
       expect(enqueue).not.toHaveBeenCalled();
+      expect(listener).toHaveBeenCalledWith(payload);
+
+      wabot.off('message.incoming', listener);
     });
   });
 });

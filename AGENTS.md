@@ -106,6 +106,14 @@ sebagai anotasi return type di semua implementasi engine.
 - [`WsGateway`](src/modules/ws/ws.gateway.ts) subscribe ke `wabot` dan broadcast ke
   client yang join room berdasarkan `session.name`. Kalau menambah event baru,
   tambahkan di `wabot.events.ts` dulu, baru dipakai di engine/service.
+  Event pesan (`message.updated`/`message.incoming`) di-emit ke `wabot` dari
+  satu titik di `WebhookService` (`statusMessage`/`incomingMessage`) — jangan
+  emit ulang dari engine.
+- Koneksi `/ws` wajib `?token=` (default `WS_AUTH_REQUIRED=true`): token HMAC
+  per-session dari `POST /sessions/:id/ws-token` atau ditandatangani sendiri
+  pakai `webhook_secret` ([`ws-token.util.ts`](src/common/utils/ws-token.util.ts)).
+  Klien hanya boleh subscribe ke session di token-nya, dan tidak bisa membuat
+  session baru lewat WS.
 - Webhook outbound (`WebhookService`) selalu lewat antrian Redis
   ([`WebhookQueueService`](src/modules/webhook/webhook-queue.service.ts) +
   [`WebhookWorkerService`](src/modules/webhook/webhook-worker.service.ts)), retry
@@ -207,7 +215,7 @@ dan lifecycle session. Event dibedakan lewat header `X-Webhook-Event` & field
   `/send/*`, `/chats/*`, `/contacts`, `/groups/*` (dibatasi hanya untuk
   `session_id` miliknya sendiri — lihat `checkSessionApiKey`). Prefix path-nya
   di-scan otomatis via `DiscoveryService` saat startup (`AuthMiddleware.
-  onModuleInit`), jadi controller baru yang butuh akses per-session tinggal
+onModuleInit`), jadi controller baru yang butuh akses per-session tinggal
   dipasangi `@SessionScoped()` — tidak perlu edit `auth.middleware.ts`.
 - `/docs` (Swagger) diproteksi terpisah pakai HTTP Basic Auth (password =
   admin key), dipasang langsung lewat `app.use()` di `main.ts` **sebelum**

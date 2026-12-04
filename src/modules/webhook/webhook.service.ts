@@ -13,6 +13,7 @@ import { SessionAttributes } from 'src/common/types/session.type';
 import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { WebhookQueueService } from './webhook-queue.service';
+import { wabot } from 'src/common/events/wabot.events';
 
 @Injectable()
 export class WebhookService {
@@ -78,6 +79,8 @@ export class WebhookService {
     payload: MessagePayload,
     attributes?: SessionAttributes,
   ): Promise<void> {
+    // realtime ke klien WebSocket (satu titik untuk ketiga engine)
+    wabot.emit(event, payload);
     await this.webhookServerAdmin(event, payload, attributes);
   }
 
@@ -95,13 +98,17 @@ export class WebhookService {
       where: { id: sessionId },
       select: { attributes: true },
     });
-    const attributes = session?.attributes as SessionAttributes;
-    if (!attributes?.webhook_url) return;
+    const attributes = session?.attributes as SessionAttributes | undefined;
 
-    if (attributes.quota === 0) {
+    if (attributes?.quota === 0) {
       this.logger.warn(`[QUOTA] Session ${sessionId} kuota habis`);
       return;
     }
+
+    // realtime ke klien WebSocket, juga untuk session tanpa webhook_url
+    wabot.emit(event, payload as MessagePayload);
+
+    if (!attributes?.webhook_url) return;
 
     if (!attributes.webhook_secret) {
       this.logger.warn(

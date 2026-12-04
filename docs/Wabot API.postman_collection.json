@@ -1,10 +1,9 @@
 {
   "info": {
-    "_postman_id": "14dd122e-4fae-411f-9c23-5cf6e2b203a8",
+    "_postman_id": "c5511340-5001-4ff0-bfeb-3fca0bce812f",
     "name": "Wabot API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "_exporter_id": "20500330",
-    "_collection_link": "https://www.postman.com/sejator-dev/workspace/api-public/collection/20500330-14dd122e-4fae-411f-9c23-5cf6e2b203a8?action=share&source=collection_link&creator=20500330"
+    "_exporter_id": "20500330"
   },
   "item": [
     {
@@ -27,9 +26,13 @@
             "url": {
               "raw": "http://localhost:3000/sessions",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["sessions"]
+              "path": [
+                "sessions"
+              ]
             }
           },
           "response": [
@@ -50,14 +53,18 @@
                 "url": {
                   "raw": "http://localhost:3000/sessions",
                   "protocol": "http",
-                  "host": ["localhost"],
+                  "host": [
+                    "localhost"
+                  ],
                   "port": "3000",
-                  "path": ["sessions"]
+                  "path": [
+                    "sessions"
+                  ]
                 }
               },
               "status": "Created",
               "code": 201,
-              "_postman_previewlanguage": null,
+              "_postman_previewlanguage": "Text",
               "header": [
                 {
                   "key": "X-Powered-By",
@@ -101,9 +108,15 @@
             "url": {
               "raw": "http://localhost:3000/sessions/{{id}}/connect",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["sessions", "{{id}}", "connect"]
+              "path": [
+                "sessions",
+                "{{id}}",
+                "connect"
+              ]
             }
           },
           "response": [
@@ -115,14 +128,20 @@
                 "url": {
                   "raw": "http://localhost:3000/sessions/{{id}}/connect",
                   "protocol": "http",
-                  "host": ["localhost"],
+                  "host": [
+                    "localhost"
+                  ],
                   "port": "3000",
-                  "path": ["sessions", "{{id}}", "connect"]
+                  "path": [
+                    "sessions",
+                    "{{id}}",
+                    "connect"
+                  ]
                 }
               },
               "status": "OK",
               "code": 200,
-              "_postman_previewlanguage": null,
+              "_postman_previewlanguage": "Text",
               "header": [
                 {
                   "key": "X-Powered-By",
@@ -166,9 +185,45 @@
             "url": {
               "raw": "http://localhost:3000/sessions/{{id}}/qr",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["sessions", "{{id}}", "qr"]
+              "path": [
+                "sessions",
+                "{{id}}",
+                "qr"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "ws token",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ttl\": 3600\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:3000/sessions/{{id}}/ws-token",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "3000",
+              "path": [
+                "sessions",
+                "{{id}}",
+                "ws-token"
+              ]
             }
           },
           "response": []
@@ -181,9 +236,15 @@
             "url": {
               "raw": "http://localhost:3000/sessions/{{id}}/status",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["sessions", "{{id}}", "status"]
+              "path": [
+                "sessions",
+                "{{id}}",
+                "status"
+              ]
             }
           },
           "response": []
@@ -196,9 +257,13 @@
             "url": {
               "raw": "http://localhost:3000/sessions?name=XXX",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["sessions"],
+              "path": [
+                "sessions"
+              ],
               "query": [
                 {
                   "key": "name",
@@ -216,9 +281,13 @@
                 "url": {
                   "raw": "http://localhost:3000/sessions?name=XXX",
                   "protocol": "http",
-                  "host": ["localhost"],
+                  "host": [
+                    "localhost"
+                  ],
                   "port": "3000",
-                  "path": ["sessions"],
+                  "path": [
+                    "sessions"
+                  ],
                   "query": [
                     {
                       "key": "name",
@@ -229,7 +298,7 @@
               },
               "status": "OK",
               "code": 200,
-              "_postman_previewlanguage": null,
+              "_postman_previewlanguage": "Text",
               "header": [
                 {
                   "key": "X-Powered-By",
@@ -273,9 +342,13 @@
             "url": {
               "raw": "http://localhost:3000/sessions",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["sessions"]
+              "path": [
+                "sessions"
+              ]
             }
           },
           "response": []
@@ -297,9 +370,14 @@
             "url": {
               "raw": "http://localhost:3000/sessions/{{id}}",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["sessions", "{{id}}"]
+              "path": [
+                "sessions",
+                "{{id}}"
+              ]
             }
           },
           "response": [
@@ -320,14 +398,19 @@
                 "url": {
                   "raw": "http://localhost:3000/sessions/{{id}}",
                   "protocol": "http",
-                  "host": ["localhost"],
+                  "host": [
+                    "localhost"
+                  ],
                   "port": "3000",
-                  "path": ["sessions", "{{id}}"]
+                  "path": [
+                    "sessions",
+                    "{{id}}"
+                  ]
                 }
               },
               "status": "OK",
               "code": 200,
-              "_postman_previewlanguage": null,
+              "_postman_previewlanguage": "Text",
               "header": [
                 {
                   "key": "X-Powered-By",
@@ -371,9 +454,15 @@
             "url": {
               "raw": "http://localhost:3000/sessions/{{id}}/reconnect",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["sessions", "{{id}}", "reconnect"]
+              "path": [
+                "sessions",
+                "{{id}}",
+                "reconnect"
+              ]
             }
           },
           "response": []
@@ -386,9 +475,14 @@
             "url": {
               "raw": "http://localhost:3000/sessions/{{id}}",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["sessions", "{{id}}"]
+              "path": [
+                "sessions",
+                "{{id}}"
+              ]
             }
           },
           "response": []
@@ -401,9 +495,15 @@
             "url": {
               "raw": "http://localhost:3000/sessions/{{id}}/force",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["sessions", "{{id}}", "force"]
+              "path": [
+                "sessions",
+                "{{id}}",
+                "force"
+              ]
             }
           },
           "response": []
@@ -430,9 +530,14 @@
             "url": {
               "raw": "http://localhost:3000/send/message",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["send", "message"]
+              "path": [
+                "send",
+                "message"
+              ]
             }
           },
           "response": []
@@ -454,9 +559,14 @@
             "url": {
               "raw": "http://localhost:3000/send/message-multiple",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["send", "message-multiple"]
+              "path": [
+                "send",
+                "message-multiple"
+              ]
             }
           },
           "response": [
@@ -477,14 +587,19 @@
                 "url": {
                   "raw": "http://localhost:3000/send/message-multiple",
                   "protocol": "http",
-                  "host": ["localhost"],
+                  "host": [
+                    "localhost"
+                  ],
                   "port": "3000",
-                  "path": ["send", "message-multiple"]
+                  "path": [
+                    "send",
+                    "message-multiple"
+                  ]
                 }
               },
               "status": "Created",
               "code": 201,
-              "_postman_previewlanguage": null,
+              "_postman_previewlanguage": "Text",
               "header": [
                 {
                   "key": "X-Powered-By",
@@ -535,14 +650,19 @@
                 "url": {
                   "raw": "http://localhost:3000/send/message",
                   "protocol": "http",
-                  "host": ["localhost"],
+                  "host": [
+                    "localhost"
+                  ],
                   "port": "3000",
-                  "path": ["send", "message"]
+                  "path": [
+                    "send",
+                    "message"
+                  ]
                 }
               },
               "status": "Created",
               "code": 201,
-              "_postman_previewlanguage": null,
+              "_postman_previewlanguage": "Text",
               "header": [
                 {
                   "key": "X-Powered-By",
@@ -595,9 +715,14 @@
             "url": {
               "raw": "http://localhost:3000/send/reply",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["send", "reply"]
+              "path": [
+                "send",
+                "reply"
+              ]
             }
           },
           "response": []
@@ -619,9 +744,14 @@
             "url": {
               "raw": "http://localhost:3000/send/image",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["send", "image"]
+              "path": [
+                "send",
+                "image"
+              ]
             }
           },
           "response": [
@@ -642,14 +772,19 @@
                 "url": {
                   "raw": "http://localhost:3000/send/image",
                   "protocol": "http",
-                  "host": ["localhost"],
+                  "host": [
+                    "localhost"
+                  ],
                   "port": "3000",
-                  "path": ["send", "image"]
+                  "path": [
+                    "send",
+                    "image"
+                  ]
                 }
               },
               "status": "Created",
               "code": 201,
-              "_postman_previewlanguage": null,
+              "_postman_previewlanguage": "Text",
               "header": [
                 {
                   "key": "X-Powered-By",
@@ -702,9 +837,14 @@
             "url": {
               "raw": "http://localhost:3000/send/video",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["send", "video"]
+              "path": [
+                "send",
+                "video"
+              ]
             }
           },
           "response": [
@@ -725,14 +865,19 @@
                 "url": {
                   "raw": "http://localhost:3000/send/video",
                   "protocol": "http",
-                  "host": ["localhost"],
+                  "host": [
+                    "localhost"
+                  ],
                   "port": "3000",
-                  "path": ["send", "video"]
+                  "path": [
+                    "send",
+                    "video"
+                  ]
                 }
               },
               "status": "Created",
               "code": 201,
-              "_postman_previewlanguage": null,
+              "_postman_previewlanguage": "Text",
               "header": [
                 {
                   "key": "X-Powered-By",
@@ -785,9 +930,14 @@
             "url": {
               "raw": "http://localhost:3000/send/document",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["send", "document"]
+              "path": [
+                "send",
+                "document"
+              ]
             }
           },
           "response": [
@@ -808,14 +958,19 @@
                 "url": {
                   "raw": "http://localhost:3000/send/document",
                   "protocol": "http",
-                  "host": ["localhost"],
+                  "host": [
+                    "localhost"
+                  ],
                   "port": "3000",
-                  "path": ["send", "document"]
+                  "path": [
+                    "send",
+                    "document"
+                  ]
                 }
               },
               "status": "Created",
               "code": 201,
-              "_postman_previewlanguage": null,
+              "_postman_previewlanguage": "Text",
               "header": [
                 {
                   "key": "X-Powered-By",
@@ -868,9 +1023,14 @@
             "url": {
               "raw": "http://localhost:3000/send/location",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["send", "location"]
+              "path": [
+                "send",
+                "location"
+              ]
             }
           },
           "response": []
@@ -892,9 +1052,14 @@
             "url": {
               "raw": "http://localhost:3000/send/contact",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["send", "contact"]
+              "path": [
+                "send",
+                "contact"
+              ]
             }
           },
           "response": []
@@ -916,9 +1081,14 @@
             "url": {
               "raw": "http://localhost:3000/send/sticker",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["send", "sticker"]
+              "path": [
+                "send",
+                "sticker"
+              ]
             }
           },
           "response": []
@@ -940,9 +1110,14 @@
             "url": {
               "raw": "http://localhost:3000/send/check-number",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["send", "check-number"]
+              "path": [
+                "send",
+                "check-number"
+              ]
             }
           },
           "response": []
@@ -964,9 +1139,14 @@
             "url": {
               "raw": "http://localhost:3000/send/read",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["send", "read"]
+              "path": [
+                "send",
+                "read"
+              ]
             }
           },
           "response": []
@@ -988,9 +1168,14 @@
             "url": {
               "raw": "http://localhost:3000/send/presence",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["send", "presence"]
+              "path": [
+                "send",
+                "presence"
+              ]
             }
           },
           "response": []
@@ -1012,9 +1197,14 @@
             "url": {
               "raw": "http://localhost:3000/send/reaction",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["send", "reaction"]
+              "path": [
+                "send",
+                "reaction"
+              ]
             }
           },
           "response": []
@@ -1036,9 +1226,14 @@
             "url": {
               "raw": "http://localhost:3000/send/delete",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["send", "delete"]
+              "path": [
+                "send",
+                "delete"
+              ]
             }
           },
           "response": []
@@ -1051,9 +1246,14 @@
             "url": {
               "raw": "http://localhost:3000/send/messages?session_id={{id}}&limit=50&offset=0",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["send", "messages"],
+              "path": [
+                "send",
+                "messages"
+              ],
               "query": [
                 {
                   "key": "session_id",
@@ -1080,9 +1280,15 @@
             "url": {
               "raw": "http://localhost:3000/send/messages/{{message_id}}?session_id={{id}}",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["send", "messages", "{{message_id}}"],
+              "path": [
+                "send",
+                "messages",
+                "{{message_id}}"
+              ],
               "query": [
                 {
                   "key": "session_id",
@@ -1115,9 +1321,14 @@
             "url": {
               "raw": "http://localhost:3000/chats/archive",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["chats", "archive"]
+              "path": [
+                "chats",
+                "archive"
+              ]
             }
           },
           "response": []
@@ -1139,9 +1350,14 @@
             "url": {
               "raw": "http://localhost:3000/chats/pin",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["chats", "pin"]
+              "path": [
+                "chats",
+                "pin"
+              ]
             }
           },
           "response": []
@@ -1163,9 +1379,14 @@
             "url": {
               "raw": "http://localhost:3000/chats/delete",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["chats", "delete"]
+              "path": [
+                "chats",
+                "delete"
+              ]
             }
           },
           "response": []
@@ -1183,9 +1404,13 @@
             "url": {
               "raw": "http://localhost:3000/contacts?session_id={{id}}&phone={{phone}}",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["contacts"],
+              "path": [
+                "contacts"
+              ],
               "query": [
                 {
                   "key": "session_id",
@@ -1222,9 +1447,13 @@
             "url": {
               "raw": "http://localhost:3000/groups",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["groups"]
+              "path": [
+                "groups"
+              ]
             }
           },
           "response": []
@@ -1237,9 +1466,13 @@
             "url": {
               "raw": "http://localhost:3000/groups?session_id={{id}}",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["groups"],
+              "path": [
+                "groups"
+              ],
               "query": [
                 {
                   "key": "session_id",
@@ -1258,9 +1491,14 @@
             "url": {
               "raw": "http://localhost:3000/groups/info?session_id={{id}}&group_id=xxx@g.us",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["groups", "info"],
+              "path": [
+                "groups",
+                "info"
+              ],
               "query": [
                 {
                   "key": "session_id",
@@ -1292,9 +1530,15 @@
             "url": {
               "raw": "http://localhost:3000/groups/participants/add",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["groups", "participants", "add"]
+              "path": [
+                "groups",
+                "participants",
+                "add"
+              ]
             }
           },
           "response": []
@@ -1316,9 +1560,15 @@
             "url": {
               "raw": "http://localhost:3000/groups/participants/remove",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["groups", "participants", "remove"]
+              "path": [
+                "groups",
+                "participants",
+                "remove"
+              ]
             }
           },
           "response": []
@@ -1340,9 +1590,15 @@
             "url": {
               "raw": "http://localhost:3000/groups/participants/promote",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["groups", "participants", "promote"]
+              "path": [
+                "groups",
+                "participants",
+                "promote"
+              ]
             }
           },
           "response": []
@@ -1364,9 +1620,15 @@
             "url": {
               "raw": "http://localhost:3000/groups/participants/demote",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["groups", "participants", "demote"]
+              "path": [
+                "groups",
+                "participants",
+                "demote"
+              ]
             }
           },
           "response": []
@@ -1388,9 +1650,14 @@
             "url": {
               "raw": "http://localhost:3000/groups/leave",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["groups", "leave"]
+              "path": [
+                "groups",
+                "leave"
+              ]
             }
           },
           "response": []
@@ -1403,9 +1670,14 @@
             "url": {
               "raw": "http://localhost:3000/groups/invite-code?session_id={{id}}&group_id=xxx@g.us",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["groups", "invite-code"],
+              "path": [
+                "groups",
+                "invite-code"
+              ],
               "query": [
                 {
                   "key": "session_id",
@@ -1433,9 +1705,14 @@
             "url": {
               "raw": "http://localhost:3000/webhooks/failed?limit=50&offset=0",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["webhooks", "failed"],
+              "path": [
+                "webhooks",
+                "failed"
+              ],
               "query": [
                 {
                   "key": "limit",
@@ -1458,9 +1735,16 @@
             "url": {
               "raw": "http://localhost:3000/webhooks/failed/:id/retry",
               "protocol": "http",
-              "host": ["localhost"],
+              "host": [
+                "localhost"
+              ],
               "port": "3000",
-              "path": ["webhooks", "failed", ":id", "retry"],
+              "path": [
+                "webhooks",
+                "failed",
+                ":id",
+                "retry"
+              ],
               "variable": [
                 {
                   "key": "id",
@@ -1501,7 +1785,9 @@
         "type": "text/javascript",
         "packages": {},
         "requests": {},
-        "exec": [""]
+        "exec": [
+          ""
+        ]
       }
     },
     {
@@ -1510,7 +1796,9 @@
         "type": "text/javascript",
         "packages": {},
         "requests": {},
-        "exec": [""]
+        "exec": [
+          ""
+        ]
       }
     }
   ],

@@ -26,6 +26,7 @@ import {
   AuthStateDecryptionError,
 } from 'src/common/utils/crypto.util';
 import { decrementQuota, incrementQuota } from 'src/common/utils/quota.util';
+import { signWsToken } from 'src/common/utils/ws-token.util';
 
 /**
  * SessionsService — lifecycle session untuk engine "baileys", "wwebjs",
@@ -176,6 +177,31 @@ export class SessionsService implements OnModuleInit {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { auth_state, api_key, ...sessionSafe } = session;
     return sessionSafe;
+  }
+
+  /** Buat token WebSocket untuk session (ditandatangani webhook_secret session) */
+  async createWsToken(session_id: string, ttl?: number) {
+    const session = await this.prisma.session.findUnique({
+      where: { id: session_id },
+      select: { id: true, name: true, attributes: true },
+    });
+    if (!session) throw new NotFoundException('Session not found');
+
+    const secret = (session.attributes as SessionAttributes | null)
+      ?.webhook_secret;
+    if (!secret) {
+      throw new BadRequestException(
+        'webhook_secret session belum diset, token WebSocket tidak bisa dibuat',
+      );
+    }
+
+    const { token, expires_at } = signWsToken(session.name, secret, ttl);
+    return {
+      session_id: session.id,
+      name: session.name,
+      token,
+      expires_at,
+    };
   }
 
   async create(dto: CreateSessionDto) {

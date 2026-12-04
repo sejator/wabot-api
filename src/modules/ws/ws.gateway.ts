@@ -14,7 +14,8 @@ import {
   SessionPayload,
 } from 'src/common/types/wabot-event.types';
 import { Request } from 'express';
-import { EngineType } from 'src/common/types/session.type';
+import { EngineType, SessionAttributes } from 'src/common/types/session.type';
+import { decodeWsToken, verifyWsToken } from 'src/common/utils/ws-token.util';
 import { SessionsService } from '../sessions/sessions.service';
 import { CreateSessionDto } from '../sessions/dto/create-session.dto';
 import { formatDateTime } from 'src/common/utils/general.util';
@@ -29,7 +30,12 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private readonly clients = new Map<
     string,
-    { socket: WebSocket; sessions: Set<string>; isAlive: boolean }
+    {
+      socket: WebSocket;
+      sessions: Set<string>;
+      isAlive: boolean;
+      allowedSession: string | null;
+    }
   >();
 
   private readonly logger = new FileLoggerService(WsGateway.name);
@@ -42,32 +48,32 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   async handleConnection(client: WebSocket, req: Request) {
     const url = new URL(req.url, `http://${req.headers.host}`);
-    const clientId =
-      url.searchParams.get('clientId') || this.generateClientId();
+    const authRequired = process.env.WS_AUTH_REQUIRED !== 'false';
 
-    let device: {
-      name: string;
-      id: string;
-      engine: string | null;
-      connected: boolean;
-      created_at: Date;
-      updated_at: Date;
-    };
+    const device = authRequired
+      ? await this.authenticate(
+          url.searchParams.get('token'),
+          url.searchParams.get('clientId'),
+        )
+      : await this.sessions
+          .find(url.searchParams.get('clientId') || '')
+          .catch(() => null);
 
-    try {
-      // verify clientId exists
-      device = await this.sessions.find(clientId);
-    } catch {
+    if (!device) {
       client.close(1008, 'Unauthorized');
       return;
     }
 
+    // key unik per koneksi, biar beberapa tab untuk session yang sama tidak saling timpa
+    const clientId = `${device.name}#${this.generateClientId()}`;
     client.id = clientId;
 
     this.clients.set(clientId, {
       socket: client,
       sessions: new Set(),
       isAlive: true,
+      // mode auth: klien hanya boleh subscribe ke session miliknya
+      allowedSession: authRequired ? device.name : null,
     });
 
     this.logger.log(`Client connected: ${clientId}`);
@@ -140,17 +146,26 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const clientData = this.clients.get(clientId);
     if (!clientData) return;
 
+    if (clientData.allowedSession && clientData.allowedSession !== name) {
+      return this.sendToClient(client, 'session.error', {
+        message: 'Session tidak sesuai token',
+      });
+    }
+
     let session: {
       id: string;
       name: string;
       engine: string | null;
-      connected: boolean;
-      created_at: Date;
-      updated_at: Date;
     };
     try {
       session = await this.sessions.find(name);
     } catch {
+      // mode auth: session dibuat lewat REST (admin), bukan dari WebSocket
+      if (clientData.allowedSession) {
+        return this.sendToClient(client, 'session.error', {
+          message: 'Session not found',
+        });
+      }
       session = await this.sessions.create({ name, engine });
     }
 
@@ -256,6 +271,28 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         }
       }
     }, this.HEARTBEAT_INTERVAL);
+  }
+
+  /** Verifikasi token (?token=), return session kalau valid */
+  private async authenticate(token: string | null, clientId: string | null) {
+    const claims = token ? decodeWsToken(token) : null;
+    if (!token || !claims || (clientId && clientId !== claims.name)) {
+      this.logger.warn('Koneksi WebSocket ditolak: token tidak valid');
+      return null;
+    }
+
+    const session = await this.sessions.find(claims.name).catch(() => null);
+    const secret = (session?.attributes as SessionAttributes | null)
+      ?.webhook_secret;
+
+    if (!session || !secret || !verifyWsToken(token, secret)) {
+      this.logger.warn(
+        `Koneksi WebSocket ditolak untuk session ${claims.name}: token tidak valid/kedaluwarsa`,
+      );
+      return null;
+    }
+
+    return session;
   }
 
   private generateClientId(): string {
