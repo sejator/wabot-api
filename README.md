@@ -4,6 +4,8 @@ Wabot API adalah layanan WhatsApp Notification Gateway berbasis NestJS yang mend
 
 Ringkasnya, proyek ini dirancang untuk menjadi API WhatsApp serbaguna dan modular yang mudah diintegrasikan ke sistem bisnis atau produk SaaS.
 
+> **Memperbarui dari v1.1.0?** Versi 2 mengubah autentikasi, _webhook_, dan WebSocket. Ikuti [Panduan Migrasi v1.1.0 → v2.0.0](MIGRASI.md) sebelum deploy.
+
 ---
 
 ## Daftar Isi
