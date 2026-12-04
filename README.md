@@ -166,37 +166,31 @@ QRCODE_TERMINAL=false
 QRCODE_TIME_OUT=60
 QRCODE_MAX_RETRY=1
 
-# WWebJS spesifik
-WWEBJS_PUPPETEER_HEADLESS=true
-WWEBJS_SESSION_PATH=/path/to/project/wabot-api/.wabot_auth
-WWEBJS_CACHE_PATH=/path/to/project/wabot-api/.wwebjs_cache
+# WWebJS spesifik (WABOT_SESSION_PATH juga dipakai WPPConnect)
+WABOT_PUPPETEER_HEADLESS=true
+WABOT_SESSION_PATH=/path/to/project/wabot-api/.wabot_auth
 
 # Encryption key (32 bytes base64 recommended)
 AUTH_STATE_ENCRYPTION_KEY=xxx-32-bytes-base64-encoded-key-xxx
 
-# Dashboard Admin
-PUBLIC_KEY_SERVER_ADMIN=
-PRIVATE_KEY_SERVER_ADMIN=
-SERVER_IP_ADMIN=
-WEBHOOK_URL_ADMIN=
+# Admin API key
+WABOT_API_KEY=
 ```
 
 Pastikan `AUTH_STATE_ENCRYPTION_KEY` memiliki panjang & format sesuai yang diharapkan.
 
-Di bawah ini contoh konfigurasi .env jika Anda ingin membuat dashboard.  
-Isi `PUBLIC_KEY_SERVER_ADMIN` dan `PRIVATE_KEY_SERVER_ADMIN` persis sama dengan yang terdaftar di dashboard. Untuk `SERVER_IP_ADMIN` masukkan IP server yang diizinkan (pisahkan beberapa IP dengan koma). Untuk `WEBHOOK_URL_ADMIN` isi dengan domain atau URL endpoint dashboard admin. Jika nilai tersebut belum tersedia atau tidak digunakan, biarkan kosong.
+### Autentikasi API
 
-### Dashboard Admin
+Semua endpoint (kecuali `/health`) butuh header `X-Api-Key`. Ada dua jenis key:
+
+- **Admin key** (`WABOT_API_KEY`) — akses penuh, dipakai untuk manajemen session (`POST/PUT/DELETE/GET /sessions`, `/webhooks/failed`). Opsional: kalau dikosongkan, key acak digenerate otomatis saat startup dan dicatat ke log (hanya berlaku sampai proses restart).
+- **Session API key** (`sessions.api_key`, dikembalikan sekali saat `POST /sessions`) — hanya untuk endpoint `/send/*`, dan hanya untuk `session_id` miliknya sendiri.
 
 ```bash
-# ==================================================
-# Dashboard Admin Credentials
-# ==================================================
-PUBLIC_KEY_SERVER_ADMIN=xxx
-PRIVATE_KEY_SERVER_ADMIN=xxx
-SERVER_IP_ADMIN="127.0.0.1,::1"
-WEBHOOK_URL_ADMIN=http://localhost:8000/api/webhook/device
+curl -H "X-Api-Key: <token>" http://localhost:3000/sessions
 ```
+
+`/docs` (Swagger UI) diproteksi terpisah pakai HTTP Basic Auth — username bebas, password-nya `WABOT_API_KEY` (admin key) yang sama.
 
 ### 4. Instal dependensi
 

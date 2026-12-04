@@ -9,6 +9,10 @@ import type {
 import type { Prisma } from 'generated/prisma';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { Mutex } from 'async-mutex';
+import { encryptForStorage, decryptFromStorage } from './crypto.util';
+import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
+
+const logger = new FileLoggerService('BaileysAuthState');
 
 /**
  * Refactored Baileys auth state helper using PrismaClient typed.
@@ -56,8 +60,9 @@ export const useBaileysAuthState = async (
       return initAuthCreds();
     }
 
+    const decrypted = decryptFromStorage(row.auth_state);
     const normalized = JSON.parse(
-      JSON.stringify(row.auth_state),
+      JSON.stringify(decrypted),
       BufferJSON.reviver,
     ) as { creds?: AuthenticationCreds } | null;
 
@@ -77,16 +82,14 @@ export const useBaileysAuthState = async (
       const category = r.category as keyof SignalDataTypeMap;
       if (!keys[category]) keys[category] = {};
       const revived = JSON.parse(
-        JSON.stringify(r.value),
+        JSON.stringify(decryptFromStorage(r.value)),
         BufferJSON.reviver,
       ) as unknown;
       // Khusus untuk app-state-sync-key kita coba restore ke proto.Message jika memungkinkan
       if (category === 'app-state-sync-key' && revived) {
         try {
           keys[category][r.key_id] =
-            proto.Message.AppStateSyncKeyData.fromObject(
-              revived as { [k: string]: any },
-            ) as unknown as SignalDataTypeMap[typeof category];
+            proto.Message.AppStateSyncKeyData.fromObject(revived);
           continue;
         } catch {
           // fallback: biarkan berupa object biasa
@@ -102,9 +105,10 @@ export const useBaileysAuthState = async (
   // Simpan hanya bagian creds ke kolom sessions.auth_state.
   // Menggunakan Redlock (distributed lock) jika tersedia; jika tidak gunakan mutex lokal.
   const persistCredsToDb = async (creds: AuthenticationCreds) => {
-    const serializable = JSON.parse(
+    const plain: unknown = JSON.parse(
       JSON.stringify({ creds }, BufferJSON.replacer),
-    ) as unknown as Prisma.InputJsonValue;
+    );
+    const serializable = encryptForStorage(plain) as Prisma.InputJsonValue;
 
     if (!redlock) {
       const m = getSessionMutex(session_id);
@@ -127,7 +131,7 @@ export const useBaileysAuthState = async (
     try {
       lock = await redlock.acquire([resource], ttl);
     } catch (err) {
-      console.warn(
+      logger.warn(
         `Redlock.acquire failed for session ${session_id}, fallback ke local mutex: ${String(
           err,
         )}`,
@@ -155,7 +159,7 @@ export const useBaileysAuthState = async (
         try {
           await redlock.release(lock);
         } catch (releaseErr) {
-          console.warn(
+          logger.warn(
             `Failed to release redlock for session ${session_id}: ${String(
               releaseErr,
             )}`,
@@ -222,8 +226,11 @@ export const useBaileysAuthState = async (
             }
           }
 
-          const jsonValue = JSON.parse(
+          const plainValue: unknown = JSON.parse(
             JSON.stringify(storeValue, BufferJSON.replacer),
+          );
+          const jsonValue = encryptForStorage(
+            plainValue,
           ) as Prisma.InputJsonValue;
 
           // Gunakan upsert berkat adanya unique(session_id, category, key_id)

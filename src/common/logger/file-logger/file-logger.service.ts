@@ -1,4 +1,4 @@
-import { ConsoleLogger, Injectable } from '@nestjs/common';
+import { ConsoleLogger, Injectable, Optional } from '@nestjs/common';
 import pino, { Logger } from 'pino';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -10,7 +10,8 @@ export class FileLoggerService extends ConsoleLogger {
   private currentDate: string;
   private logDir: string;
 
-  constructor(context: string = 'App') {
+  // Nest 12: @Optional() tidak diwarisi dari ConsoleLogger, wajib dideklarasi ulang
+  constructor(@Optional() context: string = 'App') {
     super(context);
     this.contextName = context;
 

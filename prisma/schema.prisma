@@ -21,6 +21,7 @@ model Session {
   auth_state Json?
   attributes Json?
   connected  Boolean   @default(false)
+  api_key    String?   @unique // dipakai client untuk auth /send/* khusus session ini
   created_at DateTime  @default(now())
   updated_at DateTime  @updatedAt
   messages   Message[]
@@ -49,6 +50,7 @@ model Message {
   created_at    DateTime  @default(now())
   updated_at    DateTime  @updatedAt
 
+  @@index([session_id, message_id])
   @@map("messages")
 }
 
@@ -73,4 +75,18 @@ model AuthKey {
   @@index([session_id, category])
   @@index([session_id, category, key_id])
   @@map("auth_keys")
+}
+
+model FailedWebhook {
+  id          String   @id @default(uuid())
+  url         String
+  event       String
+  payload     Json
+  is_admin    Boolean  @default(false)
+  retry_count Int      @default(0)
+  error       String?  @db.Text
+  created_at  DateTime @default(now())
+
+  @@index([created_at])
+  @@map("failed_webhooks")
 }

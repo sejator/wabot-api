@@ -17,12 +17,17 @@ class SessionAttributesDto {
   message_delay?: number;
 
   @IsOptional()
-  @IsUrl({}, { message: 'webhook_incoming harus berupa URL yang valid' })
-  webhook_incoming?: string;
-
-  @IsOptional()
-  @IsUrl({}, { message: 'webhook_status harus berupa URL yang valid' })
-  webhook_status?: string;
+  @IsUrl(
+    // require_tld: false supaya webhook ke localhost/IP privat (dev, docker
+    // internal network) tidak ditolak
+    {
+      require_tld: false,
+      require_protocol: true,
+      protocols: ['http', 'https'],
+    },
+    { message: 'webhook_url harus berupa URL yang valid' },
+  )
+  webhook_url?: string;
 
   @IsOptional()
   @IsString({ message: 'webhook_secret harus berupa string' })

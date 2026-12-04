@@ -1,6 +1,7 @@
 import {
   Injectable,
   BadRequestException,
+  ForbiddenException,
   NotFoundException,
   OnModuleInit,
   InternalServerErrorException,
@@ -10,19 +11,30 @@ import { delay } from 'src/common/utils/general.util';
 import { Prisma } from 'generated/prisma';
 import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
 import { UpdateSessionDto } from './dto/update-session.dto';
-import { Connector, EngineTypes } from 'src/common/types/session.type';
+import {
+  Connector,
+  EngineTypes,
+  SessionAttributes,
+} from 'src/common/types/session.type';
 import { ConnectorRegistry } from 'src/common/interfaces/engines/connector-registry.service';
 import { EngineManager } from 'src/common/interfaces/engines/engine-manager';
 import { CreateSessionDto } from './dto/create-session.dto';
+import { QrCacheService } from './qr-cache.service';
+import {
+  generateApiKey,
+  generateWebhookSecret,
+  AuthStateDecryptionError,
+} from 'src/common/utils/crypto.util';
+import { decrementQuota, incrementQuota } from 'src/common/utils/quota.util';
+import { signWsToken } from 'src/common/utils/ws-token.util';
 
 /**
- * SessionsService (authState berbasis database) yang mendukung engine:
- * - "baileys"
- * - "wwebjs"
+ * SessionsService — lifecycle session untuk engine "baileys", "wwebjs",
+ * dan "wppconnect".
  *
  * Catatan penting:
- * - authState disimpan di database (pada kolom JSON: session.authState).
- *   Untuk lingkungan produksi, sangat disarankan agar data ini dienkripsi.
+ * - Baileys: auth state di DB (creds terenkripsi di `session.auth_state`,
+ *   key granular di tabel `auth_keys`). WWebJS/WPPConnect: di filesystem.
  * - Pastikan hanya satu proses yang melakukan koneksi ke sebuah sesi
  *   pada waktu yang sama (gunakan Redis lock atau DB advisory lock
  *   jika aplikasi berjalan di beberapa instance).
@@ -38,10 +50,124 @@ export class SessionsService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly connectorRegistry: ConnectorRegistry<Connector>,
     private readonly engineRegistry: EngineManager,
+    private readonly qrCache: QrCacheService,
   ) {}
 
   onModuleInit() {
     void this.reconnectOnStartup();
+  }
+
+  async findAll() {
+    const sessions = await this.prisma.session.findMany({
+      orderBy: { created_at: 'desc' },
+    });
+
+    return sessions.map((session) => {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { auth_state, api_key, ...sessionSafe } = session;
+      return sessionSafe;
+    });
+  }
+
+  /**
+   * Ambil status koneksi terkini tanpa memicu percobaan connect baru.
+   */
+  async status(session_id: string) {
+    const session = await this.prisma.session.findUnique({
+      where: { id: session_id },
+    });
+    if (!session) throw new NotFoundException('Session not found');
+
+    const connector = this.connectorRegistry.get(session_id);
+
+    return {
+      session_id: session.id,
+      name: session.name,
+      engine: session.engine,
+      connected: connector ? connector.isConnected() : session.connected,
+    };
+  }
+
+  /** Ambil QR code terakhir untuk session lewat REST (tanpa WebSocket) */
+  async getQr(session_id: string) {
+    const session = await this.prisma.session.findUnique({
+      where: { id: session_id },
+    });
+    if (!session) throw new NotFoundException('Session not found');
+
+    if (session.connected) {
+      throw new BadRequestException(
+        'Session sudah terhubung, QR tidak tersedia',
+      );
+    }
+
+    const cached = await this.qrCache.get(session_id);
+    if (!cached) {
+      throw new NotFoundException(
+        'QR belum tersedia, panggil endpoint connect terlebih dahulu',
+      );
+    }
+
+    const elapsedSeconds = Math.floor(
+      (Date.now() - cached.generatedAt.getTime()) / 1000,
+    );
+    const remaining = cached.timeout - elapsedSeconds;
+
+    if (remaining <= 0) {
+      throw new NotFoundException(
+        'QR sudah kedaluwarsa, panggil ulang connect',
+      );
+    }
+
+    return {
+      session_id,
+      qrCodeUrl: cached.qrCodeUrl,
+      timeout: remaining,
+    };
+  }
+
+  /**
+   * Cek & kurangi kuota kirim pesan session (quota null = unlimited).
+   * Return true kalau kuota benar-benar dipotong (perlu di-refund kalau kirim gagal).
+   */
+  async consumeQuota(session_id: string): Promise<boolean> {
+    const session = await this.prisma.session.findUnique({
+      where: { id: session_id },
+      select: { attributes: true },
+    });
+    if (!session) throw new NotFoundException('Session not found');
+
+    const attributes = (session.attributes as SessionAttributes) || {};
+    if (attributes.quota === null || attributes.quota === undefined) {
+      return false;
+    }
+
+    // decrement atomik di DB + RETURNING, biar tidak race dan tidak perlu re-fetch
+    const updated = await decrementQuota(this.prisma, session_id);
+    if (!updated) {
+      throw new ForbiddenException('Kuota pengiriman pesan sudah habis');
+    }
+
+    this.syncConnectorAttributes(session_id, updated);
+    return true;
+  }
+
+  /** Kembalikan 1 kuota saat pengiriman gagal (best-effort, tidak melempar error) */
+  async refundQuota(session_id: string): Promise<void> {
+    try {
+      const updated = await incrementQuota(this.prisma, session_id);
+      if (updated) this.syncConnectorAttributes(session_id, updated);
+    } catch (err) {
+      this.logger.error(`Gagal refund kuota session ${session_id}: ${err}`);
+    }
+  }
+
+  private syncConnectorAttributes(
+    session_id: string,
+    attributes: SessionAttributes,
+  ): void {
+    const connector = this.connectorRegistry.get(session_id);
+    if (connector) connector.sessionAttributes = attributes;
   }
 
   async find(name: string) {
@@ -49,8 +175,33 @@ export class SessionsService implements OnModuleInit {
     if (!session) throw new NotFoundException('Session not found');
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { auth_state, ...sessionWithoutAuth } = session;
-    return sessionWithoutAuth;
+    const { auth_state, api_key, ...sessionSafe } = session;
+    return sessionSafe;
+  }
+
+  /** Buat token WebSocket untuk session (ditandatangani webhook_secret session) */
+  async createWsToken(session_id: string, ttl?: number) {
+    const session = await this.prisma.session.findUnique({
+      where: { id: session_id },
+      select: { id: true, name: true, attributes: true },
+    });
+    if (!session) throw new NotFoundException('Session not found');
+
+    const secret = (session.attributes as SessionAttributes | null)
+      ?.webhook_secret;
+    if (!secret) {
+      throw new BadRequestException(
+        'webhook_secret session belum diset, token WebSocket tidak bisa dibuat',
+      );
+    }
+
+    const { token, expires_at } = signWsToken(session.name, secret, ttl);
+    return {
+      session_id: session.id,
+      name: session.name,
+      token,
+      expires_at,
+    };
   }
 
   async create(dto: CreateSessionDto) {
@@ -59,28 +210,47 @@ export class SessionsService implements OnModuleInit {
     }
 
     try {
-      const attributes = dto.attributes
-        ? (dto.attributes as unknown as Prisma.InputJsonValue)
-        : Prisma.DbNull;
+      const existing = await this.prisma.session.findUnique({
+        where: { name: dto.name },
+        select: { attributes: true },
+      });
+      const existingAttributes =
+        (existing?.attributes as SessionAttributes) || {};
+
+      // merge, bukan replace, biar webhook_secret lama tidak hilang saat update
+      const mergedAttributes: SessionAttributes = {
+        ...existingAttributes,
+        ...dto.attributes,
+        webhook_secret:
+          dto.attributes?.webhook_secret ||
+          existingAttributes.webhook_secret ||
+          generateWebhookSecret(),
+      };
 
       const session = await this.prisma.session.upsert({
         where: { name: dto.name },
         update: {
           engine: dto.engine,
-          attributes,
+          attributes: mergedAttributes as unknown as Prisma.InputJsonValue,
         },
         create: {
           name: dto.name,
           engine: dto.engine,
-          attributes,
+          attributes: mergedAttributes as unknown as Prisma.InputJsonValue,
+          api_key: generateApiKey(),
         },
       });
 
+      // created_at === updated_at hanya persis setelah row baru dibuat
+      const isNew =
+        session.created_at.getTime() === session.updated_at.getTime();
+
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { auth_state, ...sessionWithoutAuth } = session;
-      return sessionWithoutAuth;
+      const { auth_state, api_key, ...sessionSafe } = session;
+      // api_key hanya ditampilkan sekali saat session baru dibuat
+      return isNew ? { ...sessionSafe, api_key } : sessionSafe;
     } catch (error) {
-      console.error('Error saat create/update session:', error);
+      this.logger.error(`Gagal create/update session ${dto.name}: ${error}`);
       throw new InternalServerErrorException('Internal server error');
     }
   }
@@ -90,16 +260,23 @@ export class SessionsService implements OnModuleInit {
       throw new BadRequestException(`Unsupported engine type: ${dto.engine}`);
     }
 
+    const existing = await this.prisma.session.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Session not found');
+
     try {
-      const attributes = dto.attributes
-        ? (dto.attributes as unknown as Prisma.InputJsonValue)
-        : Prisma.DbNull;
+      // merge, bukan replace, biar webhook_secret lama tidak hilang saat update
+      const existingAttributes =
+        (existing.attributes as SessionAttributes) || {};
+      const mergedAttributes: SessionAttributes = {
+        ...existingAttributes,
+        ...dto.attributes,
+      };
 
       const updatedSession = await this.prisma.session.update({
         where: { id },
         data: {
           engine: dto.engine,
-          attributes: attributes,
+          attributes: mergedAttributes as unknown as Prisma.InputJsonValue,
         },
       });
 
@@ -112,10 +289,10 @@ export class SessionsService implements OnModuleInit {
       }
 
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { auth_state, ...sessionWithoutAuth } = updatedSession;
-      return sessionWithoutAuth;
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { auth_state, api_key, ...sessionSafe } = updatedSession;
+      return sessionSafe;
     } catch (error) {
+      this.logger.error(`Gagal update session ${id}: ${error}`);
       throw new InternalServerErrorException('Internal server error');
     }
   }
@@ -135,8 +312,8 @@ export class SessionsService implements OnModuleInit {
         throw new NotFoundException('Session not connected');
 
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { auth_state, ...sessionWithoutAuth } = session;
-      return sessionWithoutAuth;
+      const { auth_state, api_key, ...sessionSafe } = session;
+      return sessionSafe;
     } else {
       if (this.connectorRegistry.isDeleting(session.id)) {
         return;
@@ -157,8 +334,8 @@ export class SessionsService implements OnModuleInit {
 
     if (connector?.isConnected()) {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { auth_state, ...sessionWithoutAuth } = session;
-      return sessionWithoutAuth;
+      const { auth_state, api_key, ...sessionSafe } = session;
+      return sessionSafe;
     } else {
       const engine = this.engineRegistry.get(session.engine ?? 'baileys');
       return engine.connect(session);
@@ -187,8 +364,15 @@ export class SessionsService implements OnModuleInit {
         }
         const engine = this.engineRegistry.get(s.engine ?? 'baileys');
         await engine.connect(s);
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
       } catch (err) {
+        if (err instanceof AuthStateDecryptionError) {
+          // masalah key, bukan sesi invalid — jangan hapus auth_state
+          this.logger.error(
+            `Session [${s.name}] gagal didekripsi (cek AUTH_STATE_ENCRYPTION_KEY): ${err.message}`,
+          );
+          continue;
+        }
+
         // jika gagal login karena auth invalid, tandai disconnected
         await this.prisma.session.update({
           where: { id: s.id },

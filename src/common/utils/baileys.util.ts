@@ -1,5 +1,9 @@
-import { proto, WAMessage } from 'baileys';
+import { BufferJSON, proto, WAMessage } from 'baileys';
 import type { BaileysEventMap, WASocket } from 'baileys';
+import type Redis from 'ioredis';
+import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
+
+const logger = new FileLoggerService('BaileysUtil');
 
 /**
  * Format nomor telepon menjadi JID WhatsApp.
@@ -94,11 +98,7 @@ export function getMessageType(
 }
 
 export type statusMessageBaileys =
-  | 'pending'
-  | 'sent'
-  | 'delivered'
-  | 'read'
-  | 'failed';
+  'pending' | 'sent' | 'delivered' | 'read' | 'failed';
 
 export function mapBaileysStatusMessage(
   status: proto.WebMessageInfo.Status,
@@ -160,13 +160,42 @@ export async function destroyAllListeners(sock: WASocket) {
     try {
       sock.ev.removeAllListeners(ev);
     } catch (err) {
-      console.warn(`Gagal menghapus listener untuk ${ev}:`, err);
+      logger.warn(`Gagal menghapus listener untuk ${ev}: ${String(err)}`);
     }
   }
 
   try {
     await sock.ws.close();
   } catch (err) {
-    console.warn('Gagal menutup WebSocket:', err);
+    logger.warn(`Gagal menutup WebSocket: ${String(err)}`);
   }
+}
+
+const INCOMING_CACHE_TTL_SECONDS = 24 * 60 * 60;
+const incomingCacheKey = (sessionId: string, messageId: string) =>
+  `wa:incoming:${sessionId}:${messageId}`;
+
+/** Cache pesan masuk Baileys di Redis (24 jam), dipakai sebagai `quoted` saat /send/reply */
+export async function cacheIncomingMessage(
+  redis: Redis,
+  sessionId: string,
+  msg: WAMessage,
+): Promise<void> {
+  if (!msg.key.id) return;
+  await redis.set(
+    incomingCacheKey(sessionId, msg.key.id),
+    JSON.stringify(msg, BufferJSON.replacer),
+    'EX',
+    INCOMING_CACHE_TTL_SECONDS,
+  );
+}
+
+/** Ambil pesan masuk dari cache, null kalau sudah expire/tidak ada */
+export async function getCachedIncomingMessage(
+  redis: Redis,
+  sessionId: string,
+  messageId: string,
+): Promise<WAMessage | null> {
+  const raw = await redis.get(incomingCacheKey(sessionId, messageId));
+  return raw ? (JSON.parse(raw, BufferJSON.reviver) as WAMessage) : null;
 }

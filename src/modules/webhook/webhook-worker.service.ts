@@ -2,9 +2,14 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { firstValueFrom } from 'rxjs';
 import { WebhookQueueItem, WebhookQueueService } from './webhook-queue.service';
-import * as crypto from 'crypto';
+import {
+  signWebhookPayload,
+  buildWebhookHeaders,
+} from 'src/common/utils/webhook-signature.util';
 import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
 import { AxiosError } from 'axios';
+import { PrismaService } from 'src/prisma/prisma.service';
+import { Prisma } from 'generated/prisma';
 
 @Injectable()
 export class WebhookWorkerService implements OnModuleInit {
@@ -13,6 +18,7 @@ export class WebhookWorkerService implements OnModuleInit {
   constructor(
     private readonly http: HttpService,
     private readonly queue: WebhookQueueService,
+    private readonly prisma: PrismaService,
   ) {}
 
   onModuleInit() {
@@ -42,10 +48,7 @@ export class WebhookWorkerService implements OnModuleInit {
     const { url, secret, event, payload, isAdmin } = item;
     const retryCount = item.retryCount ?? 0;
 
-    const signature = crypto
-      .createHmac('sha256', secret)
-      .update(JSON.stringify({ data: payload }))
-      .digest('hex');
+    const { signature } = signWebhookPayload(payload, secret);
 
     try {
       const response = await firstValueFrom(
@@ -53,11 +56,7 @@ export class WebhookWorkerService implements OnModuleInit {
           url,
           { data: payload },
           {
-            headers: {
-              'X-Webhook-Event': event,
-              'X-Webhook-Signature': signature,
-              'Content-Type': 'application/json',
-            },
+            headers: buildWebhookHeaders(event, signature),
             timeout: 10000,
           },
         ),
@@ -80,6 +79,7 @@ export class WebhookWorkerService implements OnModuleInit {
         this.logger.error(
           `[${isAdmin ? 'ADMIN' : 'DEVICE'}] Webhook ${event} -> ${url} gagal setelah 3x percobaan`,
         );
+        await this.deadLetter(item, err.response?.status || err.message);
         return;
       }
 
@@ -87,7 +87,31 @@ export class WebhookWorkerService implements OnModuleInit {
     }
   }
 
-  private async requeueWithDelay(item: WebhookQueueItem) {
+  /** Simpan webhook yang gagal permanen (setelah max retry) untuk investigasi/retry manual */
+  private async deadLetter(
+    item: WebhookQueueItem,
+    error: string | number | undefined,
+  ): Promise<void> {
+    try {
+      await this.prisma.failedWebhook.create({
+        data: {
+          url: item.url,
+          event: item.event,
+          payload: item.payload as unknown as Prisma.InputJsonValue,
+          is_admin: item.isAdmin,
+          retry_count: item.retryCount ?? 0,
+          error: error ? String(error) : null,
+        },
+      });
+    } catch (err) {
+      this.logger.error(
+        `Gagal menyimpan dead-letter webhook: ${(err as Error).message}`,
+      );
+    }
+  }
+
+  // non-blocking: delay dijadwalkan terpisah supaya worker tetap lanjut proses item lain
+  private requeueWithDelay(item: WebhookQueueItem): Promise<void> {
     const retry = (item.retryCount ?? 0) + 1;
 
     const delay = Math.pow(2, retry) * 1000; // exponential backoff: 2s, 4s, 8s
@@ -96,11 +120,14 @@ export class WebhookWorkerService implements OnModuleInit {
       `Retry webhook ${item.event} -> ${item.url} dalam ${delay / 1000}s (percobaan ${retry})`,
     );
 
-    await new Promise((resolve) => setTimeout(resolve, delay));
+    setTimeout(() => {
+      this.queue.enqueue({ ...item, retryCount: retry }).catch((err) => {
+        this.logger.error(
+          `Gagal requeue webhook ${item.event} -> ${item.url}: ${(err as Error).message}`,
+        );
+      });
+    }, delay);
 
-    await this.queue.enqueue({
-      ...item,
-      retryCount: retry,
-    });
+    return Promise.resolve();
   }
 }

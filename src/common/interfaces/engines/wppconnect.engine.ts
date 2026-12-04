@@ -20,11 +20,7 @@ import {
   Message as WppMessage,
   Whatsapp as WppClient,
 } from '@wppconnect-team/wppconnect';
-import {
-  delay,
-  formatDateTime,
-  stringifyError,
-} from 'src/common/utils/general.util';
+import { formatDateTime, stringifyError } from 'src/common/utils/general.util';
 import { wabot } from 'src/common/events/wabot.events';
 import {
   MessagePayload,
@@ -36,7 +32,7 @@ type WppStatusFind =
   | SocketState
   | 'autocloseCalled'
   | 'browserClose'
-  | 'desconnectedMobile'
+  | 'disconnectedMobile'
   | 'inChat'
   | 'isLogged'
   | 'notLogged'
@@ -67,17 +63,16 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
     client?: WppClient,
   ) {
     if (state === 'qrReadSuccess') {
-      // const payload = {
-      //   session_id: session.id,
-      //   name: session.name,
-      //   engine: session.engine || 'wppconnect',
-      //   status: 'synchronized',
-      //   timestamp: formatDateTime(new Date()),
-      // } as SessionPayload;
-      // wabot.emit('session.synchronized', payload);
-      // this.webhook
-      //   .webhookServerAdmin('session.synchronized', payload)
-      //   .catch(() => {});
+      const payload = {
+        session_id: session.id,
+        name: session.name,
+        engine: session.engine || 'wppconnect',
+        status: 'synchronized',
+        timestamp: formatDateTime(new Date()),
+      } as SessionPayload;
+
+      // webhook disabled by design (too noisy)
+      wabot.emit('session.synchronized', payload);
     }
 
     if (['isLogged', 'inChat'].includes(state) && client) {
@@ -96,7 +91,7 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
     }
 
     if (
-      ['desconnectedMobile', 'serverClose'].includes(state) &&
+      ['disconnectedMobile', 'serverClose'].includes(state) &&
       session.connected
     ) {
       this.connectorRegistry.unregister(session.id);
@@ -135,7 +130,7 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
   }
 
   private async handleAckMessage(session: Session, ack: Ack) {
-    let newStatus: 'sent' | 'delivered' | 'read' | 'failed' = 'sent';
+    let newStatus: 'sent' | 'delivered' | 'read' | 'failed';
     switch (ack.ack) {
       case AckType.SENT:
         newStatus = 'sent';
@@ -194,11 +189,7 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
         updated_at: formatDateTime(message.updated_at),
       };
 
-      const connector = this.connectorRegistry.get(session.id);
-
-      this.webhook
-        .statusMessage('message.updated', connector?.sessionAttributes, payload)
-        .catch(() => {});
+      this.webhook.statusMessage('message.updated', payload).catch(() => {});
     } catch (err) {
       this.logger.error(
         `Gagal memperbarui status pesan ${session.id} : ${stringifyError(err)}`,
@@ -206,11 +197,7 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
     }
   }
 
-  private async handleIncomingMessage(
-    session: Session,
-    message: WppMessage,
-    client: WppClient,
-  ) {
+  private async handleIncomingMessage(session: Session, message: WppMessage) {
     if (message.body && !message.isGroupMsg) {
       // siapkan payload untuk webhook
       const messageTimestamp = new Date();
@@ -228,43 +215,19 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
         updated_at: formatDateTime(messageTimestamp),
       };
 
-      const response = await this.webhook.incomingMessage(
+      // webhook asinkron lewat queue; balasan dikirim client via /send/reply
+      await this.webhook.incomingMessage(
         'message.incoming',
         session.id,
         payload,
       );
-
-      if (response === undefined) return;
-
-      // Kirim balasan otomatis
-      await client.startTyping(message.from);
-      await delay(500);
-      await client.setOnlinePresence(true);
-      await delay(1000);
-      await client.stopTyping(message.from);
-
-      await client.sendText(message.from, response, {
-        quotedMsg: message.id,
-      });
-      await client.sendSeen(message.from);
-
-      // untuk update quota di dashboard admin
-      const payloadSent = {
-        ...payload,
-        to: payload.from,
-        is_webhook_success: true,
-      };
-
-      this.webhook
-        .webhookServerAdmin('message.updated', payloadSent)
-        .catch(() => {});
     }
   }
 
   async connect(session: Session): Promise<SessionPayload> {
     const sessionId = session.id;
     const sessionName = session.name;
-    const folderNameToken = process.env.WWEBJS_SESSION_PATH || './.wabot_auth';
+    const folderNameToken = process.env.WABOT_SESSION_PATH || './.wabot_auth';
 
     const initializeClient = async (
       session: Session,
@@ -330,7 +293,7 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
         });
 
         client.onMessage((message) => {
-          void this.handleIncomingMessage(session, message, client);
+          void this.handleIncomingMessage(session, message);
         });
 
         const isConnected = await client.isConnected();

@@ -1,5 +1,5 @@
 # Stage 1: Builder
-FROM node:22-slim AS builder
+FROM node:24-slim AS builder
 
 # Install openssl dan tools penting
 RUN apt-get update -y && apt-get install -y openssl
@@ -20,7 +20,7 @@ RUN npm run build
 
 
 # Stage 2: Production
-FROM node:22-slim
+FROM node:24-slim
 
 # Install openssl dan dependency Chromium (dependensi untuk WWebJS)
 RUN apt-get update && apt-get install -y \
@@ -69,16 +69,23 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
 
-# Copy hasil build dan Prisma client
+# Copy hasil build, Prisma client (custom output), dan schema+migrations
+# (schema/migrations dibutuhkan saat runtime oleh `prisma migrate deploy`
+# di docker-entrypoint.sh)
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/generated/prisma ./generated/prisma
-COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=builder /app/prisma ./prisma
+COPY docker-entrypoint.sh ./
+RUN chmod +x docker-entrypoint.sh
 
 # Puppeteer env variables (biar gak install chromium lagi)
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
-ENV WWEBJS_PUPPETEER_HEADLESS=true
+ENV WABOT_PUPPETEER_HEADLESS=true
 
 EXPOSE 3000
 ENV NODE_ENV=production
 
-CMD ["node", "dist/main"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -qO- "http://127.0.0.1:${PORT:-3000}/health" || exit 1
+
+ENTRYPOINT ["./docker-entrypoint.sh"]

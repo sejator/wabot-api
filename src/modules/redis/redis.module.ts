@@ -1,6 +1,9 @@
 import { Global, Module } from '@nestjs/common';
 import Redis from 'ioredis';
 import Redlock, { CompatibleRedisClient } from 'redlock';
+import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
+
+const logger = new FileLoggerService('RedisModule');
 
 export const REDIS_CLIENT = 'REDIS_CLIENT';
 export const REDLOCK = 'REDLOCK';
@@ -31,13 +34,15 @@ export const REDLOCK = 'REDLOCK';
     {
       provide: REDIS_CLIENT,
       useFactory: () => {
+        // ioredis 6 default RESP3; pakai RESP2 biar reply (termasuk eval Redlock) sama seperti v5
+        const protocol = 2;
         const redisUrl = process.env.REDIS_URL;
         if (redisUrl) {
-          return new Redis(redisUrl);
+          return new Redis(redisUrl, { protocol });
         }
         const host = process.env.REDIS_HOST || '127.0.0.1';
         const port = parseInt(process.env.REDIS_PORT || '6379', 10);
-        return new Redis({ host, port });
+        return new Redis({ host, port, protocol });
       },
     },
     {
@@ -55,7 +60,7 @@ export const REDLOCK = 'REDLOCK';
         });
 
         redlock.on('clientError', (err) => {
-          console.warn('Redlock clientError', err);
+          logger.warn(`Redlock clientError: ${String(err)}`);
         });
 
         return redlock;

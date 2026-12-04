@@ -135,6 +135,22 @@ export function removeHtmlEntities(text: string | null | undefined): string {
  * @param date Objek Date yang akan diformat
  * @returns String yang mewakili tanggal dan waktu dalam format "YYYY-MM-DD HH:MM:SS"
  */
+/**
+ * Membangun string vCard 3.0 sederhana (nama + nomor telepon) untuk pesan kontak.
+ * @param name Nama kontak
+ * @param phone Nomor telepon kontak
+ */
+export function buildVCard(name: string, phone: string): string {
+  const digits = phone.replace(/[^\d]/g, '');
+  return [
+    'BEGIN:VCARD',
+    'VERSION:3.0',
+    `FN:${name}`,
+    `TEL;type=CELL;type=VOICE;waid=${digits}:${phone}`,
+    'END:VCARD',
+  ].join('\n');
+}
+
 export function formatDateTime(date?: Date | null): string | null {
   if (!date) return null;
   const pad = (n: number) => (n < 10 ? '0' + n : n);

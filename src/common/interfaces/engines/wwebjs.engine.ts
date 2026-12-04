@@ -11,10 +11,10 @@ import {
 import { WebhookService } from 'src/modules/webhook/webhook.service';
 import type Redlock from 'redlock';
 import { REDLOCK } from 'src/modules/redis/redis.module';
-import { Client, LocalAuth, Message, MessageAck } from 'whatsapp-web.js';
+import type { Client, Message, MessageAck } from 'whatsapp-web.js';
+import WWebJS from 'whatsapp-web.js';
 import QRCode from 'qrcode';
 import {
-  delay,
   formatDateTime,
   getAppVersion,
   stringifyError,
@@ -206,33 +206,12 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
         ),
       };
 
-      const response = await this.webhook.incomingMessage(
+      // webhook asinkron lewat queue; balasan dikirim client via /send/reply
+      await this.webhook.incomingMessage(
         'message.incoming',
         sessionId,
         payload,
       );
-
-      if (response === undefined) return;
-
-      const chat = await msg.getChat();
-      await chat.sendStateTyping();
-      await delay(2000);
-      await chat.clearState();
-
-      // Kirim balasan otomatis
-      await msg.reply(response);
-      await connector.wabot.sendSeen(msg.from);
-
-      // untuk update quota di dashboard admin
-      const payloadSent = {
-        ...payload,
-        to: payload.from,
-        is_webhook_success: true,
-      };
-
-      this.webhook
-        .webhookServerAdmin('message.updated', payloadSent)
-        .catch(() => {});
     }
   }
 
@@ -292,15 +271,7 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
           updated_at: formatDateTime(message.updated_at),
         } as MessagePayload;
 
-        const connector = this.connectorRegistry.get(sessionId);
-
-        this.webhook
-          .statusMessage(
-            'message.updated',
-            connector?.sessionAttributes,
-            payload,
-          )
-          .catch(() => {});
+        this.webhook.statusMessage('message.updated', payload).catch(() => {});
       } catch (error) {
         this.logger.error(
           `Gagal memperbarui status pesan ${messageId} : ${error}`,
@@ -314,16 +285,16 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
     const sessionName = session.name;
     const versionInfo = await getAppVersion();
 
-    const client = new Client({
+    const client = new WWebJS.Client({
       authTimeoutMs: this.qrTimeout,
       qrMaxRetries: this.maxQrRetry,
       deviceName: `SendNotif v${versionInfo}`,
-      authStrategy: new LocalAuth({
+      authStrategy: new WWebJS.LocalAuth({
         clientId: sessionId,
-        dataPath: process.env.WWEBJS_SESSION_PATH || './.wabot_auth',
+        dataPath: process.env.WABOT_SESSION_PATH || './.wabot_auth',
       }),
       puppeteer: {
-        headless: process.env.WWEBJS_PUPPETEER_HEADLESS !== 'false',
+        headless: process.env.WABOT_PUPPETEER_HEADLESS !== 'false',
         args: ['--no-sandbox', '--disable-setuid-sandbox'],
       },
     });
@@ -397,36 +368,32 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
 
     client.on('authenticated', () => {
       this.logger.log(`Session ${sessionName} authenticated`);
-      // const payload = {
-      //   session_id: session.id,
-      //   name: session.name,
-      //   engine: session.engine || 'baileys',
-      //   status: 'synchronized',
-      //   timestamp: formatDateTime(new Date()),
-      // } as SessionPayload;
+      const payload = {
+        session_id: session.id,
+        name: session.name,
+        engine: session.engine || 'wwebjs',
+        status: 'synchronized',
+        timestamp: formatDateTime(new Date()),
+      } as SessionPayload;
 
-      // wabot.emit('session.synchronized', payload);
-      // this.webhook
-      //   .webhookServerAdmin('session.synchronized', payload)
-      //   .catch(() => {});
+      // webhook disabled by design (too noisy)
+      wabot.emit('session.synchronized', payload);
     });
 
     client.on('loading_screen', (percent: number, message: string) => {
       this.logger.log(
         `Session ${sessionName} loading screen: ${percent}% - ${message}`,
       );
-      // const payload = {
-      //   session_id: session.id,
-      //   name: session.name,
-      //   engine: session.engine || 'baileys',
-      //   status: 'synchronized',
-      //   timestamp: formatDateTime(new Date()),
-      // } as SessionPayload;
+      const payload = {
+        session_id: session.id,
+        name: session.name,
+        engine: session.engine || 'wwebjs',
+        status: 'synchronized',
+        timestamp: formatDateTime(new Date()),
+      } as SessionPayload;
 
-      // wabot.emit('session.synchronized', payload);
-      // this.webhook
-      //   .webhookServerAdmin('session.synchronized', payload)
-      //   .catch(() => {});
+      // webhook disabled by design (too noisy)
+      wabot.emit('session.synchronized', payload);
     });
 
     client.on('auth_failure', (msg) =>
@@ -634,7 +601,7 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
     const fs = await import('fs/promises');
 
     const sessionPath = path.join(
-      process.env.WWEBJS_SESSION_PATH || './.wabot_auth',
+      process.env.WABOT_SESSION_PATH || './.wabot_auth',
       `session-${sessionId}`,
     );
     try {
