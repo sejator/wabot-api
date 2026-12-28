@@ -164,6 +164,9 @@ export async function destroyAllListeners(sock: WASocket) {
     }
   }
 
+  // close() menunggu event "close"; kalau socket sudah tertutup, ia menggantung selamanya
+  if (sock.ws.isClosed || sock.ws.isClosing) return;
+
   try {
     await sock.ws.close();
   } catch (err) {
