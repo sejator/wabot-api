@@ -4,6 +4,7 @@ import { IEngine } from './engine.interface';
 import { Session } from 'generated/prisma';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { ConnectorRegistry } from './connector-registry.service';
+import { PendingConnections } from './pending-connections';
 import {
   SessionAttributes,
   WppConnectConnector,
@@ -20,7 +21,11 @@ import {
   Message as WppMessage,
   Whatsapp as WppClient,
 } from '@wppconnect-team/wppconnect';
-import { formatDateTime, stringifyError } from 'src/common/utils/general.util';
+import {
+  delay,
+  formatDateTime,
+  stringifyError,
+} from 'src/common/utils/general.util';
 import { advanceMessageStatus } from 'src/common/utils/message-status.util';
 import { wabot } from 'src/common/events/wabot.events';
 import {
@@ -46,6 +51,8 @@ type WppStatusFind =
 @Injectable()
 export class WppConnectEngine extends AbstractEngine implements IEngine {
   readonly name = 'wppconnect';
+
+  private readonly pending = new PendingConnections();
 
   private readonly qrTimeout = 60 * 1000;
 
@@ -183,6 +190,30 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
     }
   }
 
+  /**
+   * Tunggu login. Dengan waitForLogin: false library tidak lagi memantau
+   * session yang keluar, jadi pemantauannya dipasang di sini.
+   */
+  private async waitForLogin(client: WppClient): Promise<void> {
+    if (!(await client.waitForLogin())) throw new Error('Not Logged');
+
+    let relogin: Promise<unknown> | null = null;
+    const watchLogin = async () => {
+      if (await client.isAuthenticated()) return;
+      await delay(2000);
+      relogin ??= client
+        .waitForLogin()
+        .catch(() => {})
+        .finally(() => (relogin = null));
+      await relogin;
+    };
+    client.onStateChange(() => {
+      watchLogin().catch((err) =>
+        this.logger.warn(`Gagal memeriksa login: ${stringifyError(err)}`),
+      );
+    });
+  }
+
   private async handleIncomingMessage(session: Session, message: WppMessage) {
     if (message.body && !message.isGroupMsg) {
       // siapkan payload untuk webhook
@@ -215,6 +246,10 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
     const sessionName = session.name;
     const folderNameToken = process.env.WABOT_SESSION_PATH || './.wabot_auth';
 
+    // dilacak sampai terdaftar di registry, supaya stop() bisa menutup browser
+    let opened: WppClient | null = null;
+    const pending = this.pending.add(sessionId, async () => opened?.close());
+
     const initializeClient = async (
       session: Session,
       folderNameToken: string,
@@ -231,7 +266,10 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
           logQR: process.env.NODE_ENV !== 'production',
           folderNameToken: `${folderNameToken}/wppconnect`,
           autoClose: this.qrTimeout,
+          // client didapat sebelum login, jadi browsernya bisa ditutup
+          waitForLogin: false,
           statusFind: (statusSession: WppStatusFind) => {
+            if (pending.stopped) return;
             void this.handleStateChange(
               statusSession,
               session,
@@ -257,17 +295,21 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
         };
 
         if (session.connected) {
-          client = await create({
+          opened = await create({
             ...configOptions,
           });
         } else {
-          client = await create({
+          opened = await create({
             ...configOptions,
             catchQR: (base64Qrimg: string) => {
               resolve(base64Qrimg);
             },
           });
         }
+
+        if (pending.stopped) throw new Error('Session dihentikan');
+        await this.waitForLogin(opened);
+        client = opened;
 
         const version = await client.getWAVersion();
         this.logger.log(
@@ -283,6 +325,7 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
         });
 
         const isConnected = await client.isConnected();
+        if (pending.stopped) throw new Error('Session dihentikan');
         if (isConnected) {
           // sudah terhubung
           this.updateSessionConnectedState(session.id, true).catch(() => {});
@@ -296,6 +339,7 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
           };
 
           this.connectorRegistry.register(connector);
+          this.pending.remove(sessionId, pending);
           this.logger.log(
             `Session ${session.id} registered in connector registry.`,
           );
@@ -319,6 +363,11 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
           reject(new Error('WPPConnect client tidak terhubung'));
         }
       } catch (err) {
+        // library hanya menutup browser kalau create() sendiri yang gagal
+        this.pending.remove(sessionId, pending);
+        await opened?.close().catch(() => null);
+        if (pending.stopped) return;
+
         this.logger.error(
           `Error initializing WPPConnect client: ${stringifyError(err)}`,
         );
@@ -330,7 +379,17 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
       void initializeClient(session, folderNameToken, resolve, reject);
     });
 
-    const qrCodeUrl = await qrPromise;
+    const qrCodeUrl = await Promise.race([qrPromise, pending.whenStopped]);
+
+    if (pending.stopped) {
+      return {
+        session_id: session.id,
+        name: session.name,
+        engine: 'wppconnect',
+        status: 'disconnected',
+        timestamp: formatDateTime(new Date()),
+      };
+    }
 
     if (session.connected) {
       return {
@@ -346,7 +405,7 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
       name: sessionName,
       engine: 'wppconnect',
       status: 'qr_generated',
-      qrCodeUrl,
+      qrCodeUrl: qrCodeUrl ?? undefined,
       timeout: this.qrTimeout / 1000 - 2,
       timestamp: formatDateTime(new Date()),
     };
@@ -361,19 +420,28 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
 
   async stop(sessionId: string) {
     const connector = this.connectorRegistry.peek(sessionId);
-    if (!connector) return;
+    if (!connector && !this.pending.has(sessionId)) return;
 
-    try {
-      await connector.wabot.logout();
-    } catch (err) {
-      this.logger.error(`Error logout session ${sessionId}: ${err}`);
+    // browser yang masih menunggu scan QR
+    for (const err of await this.pending.stop(sessionId)) {
+      this.logger.error(
+        `Error menutup browser session ${sessionId}: ${stringifyError(err)}`,
+      );
     }
 
-    // logout tidak menutup browser, jadi tutup eksplisit
-    try {
-      await connector.wabot.close();
-    } catch (err) {
-      this.logger.error(`Error stopping session ${sessionId}: ${err}`);
+    if (connector) {
+      try {
+        await connector.wabot.logout();
+      } catch (err) {
+        this.logger.error(`Error logout session ${sessionId}: ${err}`);
+      }
+
+      // logout tidak menutup browser, jadi tutup eksplisit
+      try {
+        await connector.wabot.close();
+      } catch (err) {
+        this.logger.error(`Error stopping session ${sessionId}: ${err}`);
+      }
     }
 
     this.connectorRegistry.unregister(sessionId);

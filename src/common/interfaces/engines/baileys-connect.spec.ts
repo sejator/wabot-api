@@ -184,6 +184,32 @@ describe('BaileysEngine.connect', () => {
     expect(events).toEqual(['session.connected']);
   });
 
+  it('stop: logout dikirim selagi socket masih terbuka', async () => {
+    const sock = await connectOpen();
+    let openAtLogout = false;
+    sock.logout.mockImplementation(() => {
+      openAtLogout = sock.ws.isOpen;
+      return Promise.resolve();
+    });
+
+    await engine.stop('s1');
+
+    expect(openAtLogout).toBe(true);
+    expect(sock.ws.isClosed).toBe(true);
+    expect(registry.has('s1')).toBe(false);
+  });
+
+  it('stop: logout yang macet tidak menahan penutupan socket', async () => {
+    const sock = await connectOpen();
+    sock.logout.mockReturnValue(new Promise(() => {}));
+
+    const stopping = engine.stop('s1');
+    await jest.advanceTimersByTimeAsync(5_000);
+    await stopping;
+
+    expect(sock.ws.isClosed).toBe(true);
+  });
+
   it('close sebelum open: tidak terdaftar dan tanpa event connected', async () => {
     const pending = engine.connect(session);
     (await nextSocket(1)).close(428);

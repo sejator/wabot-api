@@ -14,7 +14,7 @@ import type { EngineType } from 'src/common/types/session.type';
 class SessionAttributesDto {
   @IsOptional()
   @IsInt({ message: 'message_delay harus berupa angka' })
-  @Min(0, { message: 'message_delay minimal 0 ms' })
+  @Min(0, { message: 'message_delay minimal 0 detik' })
   message_delay?: number;
 
   @IsOptional()

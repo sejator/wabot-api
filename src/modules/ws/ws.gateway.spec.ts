@@ -26,26 +26,30 @@ describe('WsGateway', () => {
   const fakeClient = () => {
     const close = jest.fn();
     const send = jest.fn<(raw: string) => void>();
-    const handlers: Record<string, (raw: string) => void> = {};
+    const handlers: Record<string, (raw: Buffer) => void> = {};
     const socket = {
       CLOSING: 2,
       CLOSED: 3,
       readyState: 1,
       close,
       send,
-      on: (event: string, handler: (raw: string) => void) => {
+      on: (event: string, handler: (raw: Buffer) => void) => {
         handlers[event] = handler;
       },
     } as unknown as WebSocket;
-    const message = async (body: unknown) => {
-      handlers.message(JSON.stringify(body));
+    // ws mengirim pesan teks sebagai Buffer
+    const text = async (raw: string) => {
+      handlers.message(Buffer.from(raw));
       await jest.advanceTimersByTimeAsync(0);
+    };
+    const message = async (body: unknown) => {
+      await text(JSON.stringify(body));
     };
     const sent = () =>
       send.mock.calls.map(
         ([raw]) => JSON.parse(raw) as { event: string; data: any },
       );
-    return { socket, close, message, sent };
+    return { socket, close, text, message, sent };
   };
   const connectClient = async (ttl?: number) => {
     find.mockResolvedValue(session);
@@ -125,6 +129,20 @@ describe('WsGateway', () => {
     const { socket: client, close } = fakeClient();
     await gateway.handleConnection(client, req('clientId=dev1'));
     expect(close).not.toHaveBeenCalled();
+  });
+
+  it('ping teks tidak dicatat sebagai error', async () => {
+    const client = await connectClient();
+    const { logger } = gateway as unknown as {
+      logger: { error: (message: string) => void };
+    };
+    const error = jest.spyOn(logger, 'error');
+
+    await client.text('ping');
+    expect(error).not.toHaveBeenCalled();
+
+    await client.text('bukan json');
+    expect(error).toHaveBeenCalledTimes(1);
   });
 
   describe('masa berlaku akses', () => {

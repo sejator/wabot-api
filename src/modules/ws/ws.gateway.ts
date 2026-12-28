@@ -4,7 +4,7 @@ import {
   OnGatewayConnection,
   OnGatewayDisconnect,
 } from '@nestjs/websockets';
-import type { Server, WebSocket } from 'ws';
+import type { RawData, Server, WebSocket } from 'ws';
 import { wabot, WABOT_EVENTS } from 'src/common/events/wabot.events';
 import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
 import {
@@ -136,8 +136,10 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       if (clientData) clientData.isAlive = true;
     });
 
-    client.on('message', (raw: string) => {
+    client.on('message', (data: RawData) => {
       if (!this.allowMessage(clientId)) return;
+      // ws mengirim pesan teks sebagai Buffer
+      const raw = (data as Buffer).toString();
       if (raw === 'ping' || raw === 'pong') return;
 
       try {

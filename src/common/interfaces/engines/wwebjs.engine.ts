@@ -4,6 +4,7 @@ import { IEngine } from './engine.interface';
 import { Prisma, Session } from 'generated/prisma';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { ConnectorRegistry } from './connector-registry.service';
+import { PendingConnection, PendingConnections } from './pending-connections';
 import {
   SessionAttributes,
   WWebJSConnector,
@@ -27,6 +28,8 @@ import { wabot } from 'src/common/events/wabot.events';
 @Injectable()
 export class WWebJSEngine extends AbstractEngine implements IEngine {
   readonly name = 'wwebjs';
+
+  private readonly pending = new PendingConnections();
 
   private readonly qrTimeout =
     parseInt(process.env.QRCODE_TIME_OUT || '60', 10) * 1000;
@@ -79,14 +82,22 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
     }
   }
 
-  private async handleClientReady(session: Session, client: Client) {
+  private async handleClientReady(
+    session: Session,
+    client: Client,
+    pending: PendingConnection,
+  ) {
+    if (pending.stopped) return;
     this.logger.log(`Session ${session.id} connected.`);
     const debugWWebVersion = await client.getWWebVersion();
     this.logger.log(`Versi WhatsApp v${debugWWebVersion}`);
+    // stop() bisa dipanggil di sela proses ini
+    if (pending.stopped) return;
     await this.prisma.session.update({
       where: { id: session.id },
       data: { connected: true },
     });
+    if (pending.stopped) return;
 
     const connector: WWebJSConnector = {
       engine: 'wwebjs',
@@ -98,6 +109,7 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
     };
 
     this.connectorRegistry.register(connector);
+    this.pending.remove(session.id, pending);
     this.logger.log(`Session ${session.id} registered in connector registry.`);
   }
 
@@ -277,12 +289,16 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
       },
     });
 
+    // dilacak sampai 'ready', supaya stop() bisa menutup browsernya
+    const pending = this.pending.add(sessionId, () => client.destroy());
+
     // Setup event listeners
     client.on('ready', () => {
-      void this.handleClientReady(session, client);
+      void this.handleClientReady(session, client, pending);
     });
 
     client.on('disconnected', (reason) => {
+      this.pending.remove(sessionId, pending);
       void this.handleClientDisconnected(sessionId, reason, client);
       // console.log(`Client disconnected:`, { reason });
 
@@ -417,6 +433,7 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
       });
 
       client.once('ready', () => {
+        if (pending.stopped) return;
         this.logger.log(`Session ${sessionName} is ready`);
         qrCodeUrl = '';
 
@@ -437,14 +454,33 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
       });
     });
 
+    const stoppedPayload = (): SessionPayload => ({
+      session_id: session.id,
+      name: session.name,
+      engine: session.engine || 'wwebjs',
+      status: 'disconnected',
+      timestamp: formatDateTime(new Date()),
+    });
+
+    // stop() sebelum browser selesai dibuka: tutup begitu initialize berakhir
+    const initialize = async () => {
+      try {
+        await client.initialize();
+      } finally {
+        if (pending.stopped) await client.destroy().catch(() => null);
+      }
+    };
+
     // Initialize the client and guard against Puppeteer TimeoutError or hanging waits.
     try {
       // await initialize and wait for either qr/ready - make sure to catch timeout for waitForReadyOrQr
-      await client.initialize();
+      await Promise.race([initialize(), pending.whenStopped]);
+      if (pending.stopped) return stoppedPayload();
 
       // Defensive timeout: wait either for event or for a configured timeout + small buffer
       await Promise.race([
         waitForReadyOrQr,
+        pending.whenStopped,
         new Promise<void>((_, reject) =>
           setTimeout(
             () =>
@@ -457,7 +493,14 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
           ),
         ),
       ]);
+      if (pending.stopped) return stoppedPayload();
     } catch (err) {
+      if (pending.stopped) return stoppedPayload();
+      // browser yang masih terbuka tetap dilacak agar bisa ditutup stop()
+      if (!client.pupBrowser?.isConnected()) {
+        this.pending.remove(sessionId, pending);
+      }
+
       // Handle known Puppeteer TimeoutError or other init errors gracefully so server doesn't crash
       const errStr = stringifyError(err);
       if (
@@ -544,23 +587,32 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
 
   async stop(sessionId: string) {
     const connector = this.connectorRegistry.peek(sessionId);
-    if (!connector) return;
+    if (!connector && !this.pending.has(sessionId)) return;
 
-    try {
-      await connector.wabot.logout();
-    } catch (err) {
+    // browser yang masih menunggu scan QR
+    for (const err of await this.pending.stop(sessionId)) {
       this.logger.error(
-        `Error logout session ${sessionId}: ${stringifyError(err)}`,
+        `Error menutup browser session ${sessionId}: ${stringifyError(err)}`,
       );
     }
 
-    // destroy tetap dijalankan walau logout gagal, supaya browser tertutup
-    try {
-      await connector.wabot.destroy();
-    } catch (err) {
-      this.logger.error(
-        `Error stopping session ${sessionId}: ${stringifyError(err)}`,
-      );
+    if (connector) {
+      try {
+        await connector.wabot.logout();
+      } catch (err) {
+        this.logger.error(
+          `Error logout session ${sessionId}: ${stringifyError(err)}`,
+        );
+      }
+
+      // destroy tetap dijalankan walau logout gagal, supaya browser tertutup
+      try {
+        await connector.wabot.destroy();
+      } catch (err) {
+        this.logger.error(
+          `Error stopping session ${sessionId}: ${stringifyError(err)}`,
+        );
+      }
     }
 
     this.connectorRegistry.unregister(sessionId);

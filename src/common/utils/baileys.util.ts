@@ -118,11 +118,8 @@ export function mapBaileysStatusMessage(
   }
 }
 
-/**
- * Bersihkan semua listener dan tutup socket Baileys dengan aman.
- * @param sock - Instance WASocket yang akan dibersihkan.
- */
-export async function destroyAllListeners(sock: WASocket) {
+/** Lepas semua listener tanpa menutup socket */
+export function removeAllListeners(sock: WASocket) {
   if (!sock?.ev) return;
 
   // daftar event yang ingin dihapus
@@ -164,6 +161,15 @@ export async function destroyAllListeners(sock: WASocket) {
       logger.warn(`Gagal menghapus listener untuk ${ev}: ${String(err)}`);
     }
   }
+}
+
+/**
+ * Bersihkan semua listener dan tutup socket Baileys dengan aman (tanpa logout).
+ * @param sock - Instance WASocket yang akan dibersihkan.
+ */
+export async function destroyAllListeners(sock: WASocket) {
+  if (!sock?.ev) return;
+  removeAllListeners(sock);
 
   // close() menunggu event "close"; kalau socket sudah tertutup, ia menggantung selamanya
   if (sock.ws.isClosed || sock.ws.isClosing) return;

@@ -31,6 +31,7 @@ import {
   cacheIncomingMessage,
   destroyAllListeners,
   mapBaileysStatusMessage,
+  removeAllListeners,
 } from 'src/common/utils/baileys.util';
 import { advanceMessageStatus } from 'src/common/utils/message-status.util';
 import { ConnectorRegistry } from './connector-registry.service';
@@ -47,6 +48,7 @@ import { AuthStateDecryptionError } from 'src/common/utils/crypto.util';
 
 const RECONNECT_BASE_DELAY_MS = 5_000;
 const RECONNECT_MAX_DELAY_MS = 5 * 60_000;
+const LOGOUT_TIMEOUT_MS = 5_000;
 
 type ConnectResult =
   { type: 'open' | 'closed' | 'timeout' } | { type: 'qr'; url: string };
@@ -172,7 +174,7 @@ export class BaileysEngine
   }
 
   /** Lepas handle dari pelacakan & registry (langsung), lalu tutup socketnya */
-  private async detach(handle: SocketHandle): Promise<void> {
+  private async detach(handle: SocketHandle, logout = false): Promise<void> {
     const { sessionId, sock } = handle;
     handle.closed = true;
     if (this.sockets.get(sessionId) === handle) this.sockets.delete(sessionId);
@@ -181,7 +183,29 @@ export class BaileysEngine
     if (this.connectorRegistry.peek(sessionId)?.wabot === sock) {
       this.connectorRegistry.unregister(sessionId);
     }
+    if (logout) await this.logoutSocket(sessionId, sock);
     await destroyAllListeners(sock);
+  }
+
+  /** Lepas tautan perangkat; harus dipanggil selagi socket masih terbuka */
+  private async logoutSocket(sessionId: string, sock: WASocket): Promise<void> {
+    // creds.update setelah ini tidak boleh menulis ulang auth yang dihapus
+    removeAllListeners(sock);
+
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error('logout melewati batas waktu')),
+        LOGOUT_TIMEOUT_MS,
+      );
+    });
+    try {
+      await Promise.race([sock.logout(), timeout]);
+    } catch (err) {
+      this.logger.error(`Error logout session ${sessionId}: ${err}`);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** Jadwalkan reconnect dengan jeda yang membesar sampai batas maksimal */
@@ -610,10 +634,10 @@ export class BaileysEngine
     const handleMessageUpdate = async (
       events: BaileysEventMap['messages.update'],
     ) => {
-      for (const { key, update } of events) {
+      const handleUpdate = async ({ key, update }: (typeof events)[number]) => {
         // Lewatkan jika tidak ada status atau ini adalah update polling (bukan status message biasa)
-        if (update.status === undefined || update.pollUpdates) continue;
-        if (!key.id) continue;
+        if (update.status === undefined || update.pollUpdates) return;
+        if (!key.id) return;
 
         const newStatus = mapBaileysStatusMessage(
           update.status as proto.WebMessageInfo.Status,
@@ -626,7 +650,7 @@ export class BaileysEngine
             key.id,
             newStatus,
           );
-          if (!message) continue;
+          if (!message) return;
 
           const payload = {
             id: message.id,
@@ -652,7 +676,10 @@ export class BaileysEngine
             `Gagal memperbarui status pesan ${key.id} : ${err}`,
           );
         }
-      }
+      };
+
+      // paralel: ack yang menunggu message_id tidak menahan ack lain
+      await Promise.all(events.map(handleUpdate));
     };
 
     // Event listeners
@@ -698,16 +725,15 @@ export class BaileysEngine
     const connector = this.connectorRegistry.peek(sessionId);
     if (!connector && !handle && !timer) return;
 
-    const sock = handle?.sock ?? connector?.wabot;
     try {
       if (handle) {
-        const closing = this.detach(handle);
+        const closing = this.detach(handle, true);
         handle.finish({ type: 'closed' });
         await closing;
-      } else if (sock) {
-        await destroyAllListeners(sock);
+      } else if (connector) {
+        await this.logoutSocket(sessionId, connector.wabot);
+        await destroyAllListeners(connector.wabot);
       }
-      await sock?.logout();
     } catch (err) {
       this.logger.error(`Error stopping session ${sessionId}: ${err}`);
     }

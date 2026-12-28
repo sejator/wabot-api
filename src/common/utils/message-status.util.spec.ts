@@ -68,6 +68,45 @@ describe('advanceMessageStatus', () => {
   });
 });
 
+describe('ack sebelum message_id tersimpan', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('dicoba lagi sampai pesan ditemukan', async () => {
+    const { prisma, row } = makePrisma('sent');
+    const { updateMany, findFirst } = prisma.message as unknown as {
+      updateMany: jest.Mock<AsyncFn>;
+      findFirst: jest.Mock<AsyncFn>;
+    };
+    updateMany.mockResolvedValueOnce({ count: 0 });
+    findFirst.mockResolvedValueOnce(null);
+
+    const pending = advanceMessageStatus(prisma, 's1', 'wa1', 'delivered');
+    await jest.advanceTimersByTimeAsync(500);
+
+    expect(await pending).toBe(row);
+    expect(row.status).toBe('delivered');
+  });
+
+  it('menyerah kalau pesannya memang tidak ada', async () => {
+    const updateMany = jest.fn<AsyncFn>().mockResolvedValue({ count: 0 });
+    const findFirst = jest.fn<AsyncFn>().mockResolvedValue(null);
+    const prisma = {
+      message: { updateMany, findFirst },
+    } as unknown as PrismaService;
+
+    const pending = advanceMessageStatus(prisma, 's1', 'wa1', 'read');
+    await jest.advanceTimersByTimeAsync(5000);
+
+    expect(await pending).toBeNull();
+    expect(updateMany).toHaveBeenCalledTimes(4);
+  });
+});
+
 describe('pemetaan status tiap engine', () => {
   const { Status } = proto.WebMessageInfo;
 
