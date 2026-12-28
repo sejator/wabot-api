@@ -56,6 +56,7 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
   readonly name = 'baileys';
 
   private qrRetryCounter = new Map<string, number>();
+  private readonly reconnectTimers = new Map<string, NodeJS.Timeout>();
   private readonly qrTimeout =
     parseInt(process.env.QRCODE_TIME_OUT || '60', 10) * 1000;
   private readonly maxQrRetry = parseInt(
@@ -309,7 +310,9 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
           if (shouldReconnect) {
             // Jadwalkan reconnect
             this.logger.warn(`Reconnecting session ${session.id} after 5s...`);
-            setTimeout(() => {
+            clearTimeout(this.reconnectTimers.get(session.id));
+            const timer = setTimeout(() => {
+              this.reconnectTimers.delete(session.id);
               if (!this.connectorRegistry.isDeleting(session.id)) {
                 void this.connect(session);
               } else {
@@ -318,6 +321,7 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
                 );
               }
             }, 5000);
+            this.reconnectTimers.set(session.id, timer);
           } else {
             // Kalau logout manual: bersihkan dari DB dan registry
             await this.prisma.session.update({
@@ -570,7 +574,11 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
   }
 
   async stop(sessionId: string) {
-    const connector = this.connectorRegistry.get(sessionId);
+    // batalkan reconnect tertunda agar session tidak tersambung lagi
+    clearTimeout(this.reconnectTimers.get(sessionId));
+    this.reconnectTimers.delete(sessionId);
+
+    const connector = this.connectorRegistry.peek(sessionId);
     if (!connector) return;
 
     try {

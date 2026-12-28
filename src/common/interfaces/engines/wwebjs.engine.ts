@@ -565,10 +565,26 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
   }
 
   async stop(sessionId: string) {
-    const connector = this.connectorRegistry.get(sessionId);
+    const connector = this.connectorRegistry.peek(sessionId);
     if (!connector) return;
-    await connector.wabot.logout();
-    await connector.wabot.destroy();
+
+    try {
+      await connector.wabot.logout();
+    } catch (err) {
+      this.logger.error(
+        `Error logout session ${sessionId}: ${stringifyError(err)}`,
+      );
+    }
+
+    // destroy tetap dijalankan walau logout gagal, supaya browser tertutup
+    try {
+      await connector.wabot.destroy();
+    } catch (err) {
+      this.logger.error(
+        `Error stopping session ${sessionId}: ${stringifyError(err)}`,
+      );
+    }
+
     this.connectorRegistry.unregister(sessionId);
     await this.updateSessionConnectedState(sessionId, false);
 

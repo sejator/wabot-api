@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { delay } from 'src/common/utils/general.util';
-import { Prisma } from 'generated/prisma';
+import { Prisma, Session } from 'generated/prisma';
 import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
 import { UpdateSessionDto } from './dto/update-session.dto';
 import {
@@ -45,6 +45,7 @@ export class SessionsService implements OnModuleInit {
   private readonly logger = new FileLoggerService(SessionsService.name);
   private readonly reconnectDelayMs =
     parseInt(process.env.DELAY_RESTART || '10', 10) * 1000;
+  private readonly maxStartupAttempts = 3;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -350,37 +351,66 @@ export class SessionsService implements OnModuleInit {
     }
   }
 
+  /**
+   * Sambungkan ulang semua session saat startup. Yang gagal dicoba lagi setelah
+   * session lain selesai. auth_state tidak pernah dihapus di sini, penghapusan
+   * hanya terjadi saat logout (ditangani engine).
+   */
   private async reconnectOnStartup() {
-    // on startup, auto-connect all sessions
-    await delay(this.reconnectDelayMs);
-    const sessions = await this.prisma.session.findMany({
-      where: { connected: true },
-    });
+    let failedIds: string[] | undefined;
+
+    for (let attempt = 1; attempt <= this.maxStartupAttempts; attempt++) {
+      await delay(this.reconnectDelayMs);
+
+      try {
+        const sessions = await this.prisma.session.findMany({
+          where: {
+            connected: true,
+            ...(failedIds && { id: { in: failedIds } }),
+          },
+        });
+        failedIds = await this.connectSessions(sessions);
+      } catch (err) {
+        this.logger.error(
+          `Gagal mengambil daftar session (percobaan ${attempt}): ${err}`,
+        );
+        continue;
+      }
+
+      if (failedIds.length === 0) return;
+    }
+
+    this.logger.error(
+      `Reconnect startup menyerah setelah ${this.maxStartupAttempts} percobaan: ${failedIds?.join(', ') ?? 'daftar session tidak terbaca'}`,
+    );
+  }
+
+  /** Connect satu per satu, return ID session yang gagal dan layak dicoba lagi */
+  private async connectSessions(sessions: Session[]): Promise<string[]> {
+    const failedIds: string[] = [];
 
     for (const s of sessions) {
+      // has(): sudah disambungkan lewat API selagi menunggu giliran
+      if (
+        this.connectorRegistry.isDeleting(s.id) ||
+        this.connectorRegistry.has(s.id)
+      ) {
+        continue;
+      }
+
       try {
-        if (this.connectorRegistry.isDeleting(s.id)) {
-          continue;
-        }
         const engine = this.engineRegistry.get(s.engine ?? 'baileys');
         await engine.connect(s);
       } catch (err) {
         if (err instanceof AuthStateDecryptionError) {
-          // masalah key, bukan sesi invalid — jangan hapus auth_state
+          // masalah key, percuma dicoba lagi
           this.logger.error(
             `Session [${s.name}] gagal didekripsi (cek AUTH_STATE_ENCRYPTION_KEY): ${err.message}`,
           );
-          continue;
+        } else {
+          this.logger.error(`Session [${s.name}] gagal reconnect: ${err}`);
+          failedIds.push(s.id);
         }
-
-        // jika gagal login karena auth invalid, tandai disconnected
-        await this.prisma.session.update({
-          where: { id: s.id },
-          data: { connected: false, auth_state: Prisma.DbNull },
-        });
-        this.logger.warn(
-          `Session [${s.name}] expired or invalid. Marked disconnected.`,
-        );
       }
 
       // Random delay between 1–3 seconds
@@ -389,18 +419,15 @@ export class SessionsService implements OnModuleInit {
       const randomDelay = minDelay + Math.random() * (maxDelay - minDelay);
       await delay(randomDelay);
     }
+
+    return failedIds;
   }
 
   async forceDelete(session_id: string) {
     this.connectorRegistry.markDeleting(session_id);
 
     try {
-      const connector = this.connectorRegistry.get(session_id);
-
-      if (connector) {
-        const engine = this.engineRegistry.get(connector.engine);
-        await engine.stop(session_id);
-      }
+      await this.stopEngine(session_id);
 
       await this.prisma.session.update({
         where: { id: session_id },
@@ -419,6 +446,27 @@ export class SessionsService implements OnModuleInit {
       return { success: true, sessionId: session_id };
     } finally {
       this.connectorRegistry.unmarkDeleting(session_id);
+    }
+  }
+
+  /**
+   * Hentikan engine untuk forceDelete. Tetap dipanggil walau connector tidak
+   * ada, karena engine bisa punya reconnect tertunda. Error tidak dilempar
+   * supaya pembersihan auth tetap jalan.
+   */
+  private async stopEngine(session_id: string): Promise<void> {
+    try {
+      const session = await this.prisma.session.findUnique({
+        where: { id: session_id },
+        select: { engine: true },
+      });
+      const engineName =
+        this.connectorRegistry.peek(session_id)?.engine ??
+        session?.engine ??
+        'baileys';
+      await this.engineRegistry.get(engineName).stop(session_id);
+    } catch (err) {
+      this.logger.error(`Gagal menghentikan session ${session_id}: ${err}`);
     }
   }
 }

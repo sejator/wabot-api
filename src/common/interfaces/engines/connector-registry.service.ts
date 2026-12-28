@@ -36,6 +36,14 @@ export class ConnectorRegistry<TConnector extends Connector = Connector> {
   }
 
   /**
+   * Ambil connector apa adanya, termasuk yang terputus atau sedang dihapus.
+   * Khusus untuk cleanup (engine.stop), selain itu pakai get().
+   */
+  peek(session_id: string): TConnector | null {
+    return this.connectors.get(session_id) ?? null;
+  }
+
+  /**
    * Ambil connector, lempar NotFoundException kalau tidak ada/tidak terhubung
    */
   getOrThrow(session_id: string): TConnector {
@@ -45,14 +53,12 @@ export class ConnectorRegistry<TConnector extends Connector = Connector> {
   }
 
   /**
-   * Hapus connector dari registry
+   * Hapus connector dari registry (status deleting dilepas lewat unmarkDeleting)
    * @param session_id ID sesi yang akan dihapus
    * @returns void
    */
   unregister(session_id: string): void {
     this.connectors.delete(session_id);
-
-    this.deleting.delete(session_id);
   }
 
   /**
