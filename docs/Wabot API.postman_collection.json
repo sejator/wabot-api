@@ -504,9 +504,42 @@
                 "{{id}}",
                 "force"
               ]
-            }
+            },
+            "description": "Menghapus session secara paksa: menghentikan koneksi WhatsApp, membatalkan penyambungan ulang yang tertunda, lalu menghapus data autentikasinya. Data session tetap tersimpan, tetapi QR harus dipindai ulang untuk menghubungkannya kembali.\n\nJika koneksi session masih terdaftar di server, event `session.disconnected` dikirim lewat WebSocket dan _webhook_.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key. API key session tidak dapat dipakai.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key. |\n| `id` | path | string (UUID) | ya | ID session. |"
           },
-          "response": []
+          "response": [
+            {
+              "name": "200 Berhasil",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/sessions/{{id}}/force",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "sessions",
+                    "{{id}}",
+                    "force"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": true,\n    \"code\": 200,\n    \"data\": {\n        \"success\": true,\n        \"sessionId\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\"\n    }\n}"
+            }
+          ]
         }
       ]
     },
@@ -1268,9 +1301,95 @@
                   "value": "0"
                 }
               ]
-            }
+            },
+            "description": "Mengambil riwayat pesan sebuah session, diurutkan dari yang terbaru.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key atau API key milik session tersebut.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key atau API key milik session yang diminta. |\n| `session_id` | query | string (UUID) | ya | ID session. Harus dikirim lewat query, bukan body. |\n| `limit` | query | angka | opsional | Jumlah pesan. Nilai bawaan `50`, maksimal `200`. |\n| `offset` | query | angka | opsional | Jumlah pesan yang dilewati. Nilai bawaan `0`. |\n\nDengan API key session, permintaan ditolak dengan 401 jika `session_id` tidak ada di query atau bukan milik key tersebut. Dengan admin key, `session_id` yang kosong menghasilkan 400."
           },
-          "response": []
+          "response": [
+            {
+              "name": "400 session_id tidak dikirim (admin key)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/send/messages?limit=50&offset=0",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "send",
+                    "messages"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "50"
+                    },
+                    {
+                      "key": "offset",
+                      "value": "0"
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 400,\n    \"message\": \"session_id wajib diisi\"\n}"
+            },
+            {
+              "name": "401 session_id bukan milik API key",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/send/messages?session_id={{id}}&limit=50&offset=0",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "send",
+                    "messages"
+                  ],
+                  "query": [
+                    {
+                      "key": "session_id",
+                      "value": "{{id}}"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "50"
+                    },
+                    {
+                      "key": "offset",
+                      "value": "0"
+                    }
+                  ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 401,\n    \"message\": \"Access denied\"\n}"
+            }
+          ]
         },
         {
           "name": "get message",
@@ -1295,11 +1414,82 @@
                   "value": "{{id}}"
                 }
               ]
-            }
+            },
+            "description": "Mengambil detail dan status satu pesan milik sebuah session.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key atau API key milik session tersebut.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key atau API key milik session yang diminta. |\n| `session_id` | query | string (UUID) | ya | ID session. Harus dikirim lewat query, bukan body. |\n| `id` | path | string (UUID) | ya | ID pesan dari respons pengiriman (`data.id`). |\n\nDengan API key session, permintaan ditolak dengan 401 jika `session_id` tidak ada di query atau bukan milik key tersebut. Dengan admin key, `session_id` yang kosong menghasilkan 400."
           },
-          "response": []
+          "response": [
+            {
+              "name": "400 session_id tidak dikirim (admin key)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/send/messages/{{message_id}}",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "send",
+                    "messages",
+                    "{{message_id}}"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 400,\n    \"message\": \"session_id wajib diisi\"\n}"
+            },
+            {
+              "name": "401 session_id bukan milik API key",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/send/messages/{{message_id}}?session_id={{id}}",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "send",
+                    "messages",
+                    "{{message_id}}"
+                  ],
+                  "query": [
+                    {
+                      "key": "session_id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 401,\n    \"message\": \"Access denied\"\n}"
+            }
+          ]
         }
-      ]
+      ],
+      "description": "**Autentikasi:** header `X-Api-Key`, berisi admin key atau API key milik session.\n\nJika memakai API key session, semua `session_id` di dalam permintaan (query, body, dan setiap item `data[]`) harus milik session tersebut. Satu saja yang berbeda membuat seluruh permintaan ditolak dengan 401. Pada permintaan GET, `session_id` wajib dikirim lewat query."
     },
     {
       "name": "chat",
@@ -1391,7 +1581,8 @@
           },
           "response": []
         }
-      ]
+      ],
+      "description": "**Autentikasi:** header `X-Api-Key`, berisi admin key atau API key milik session.\n\nJika memakai API key session, semua `session_id` di dalam permintaan (query, body, dan setiap item `data[]`) harus milik session tersebut. Satu saja yang berbeda membuat seluruh permintaan ditolak dengan 401. Pada permintaan GET, `session_id` wajib dikirim lewat query."
     },
     {
       "name": "contact",
@@ -1421,11 +1612,53 @@
                   "value": "{{phone}}"
                 }
               ]
-            }
+            },
+            "description": "Mengambil informasi kontak WhatsApp berdasarkan nomor.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key atau API key milik session tersebut.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key atau API key milik session yang diminta. |\n| `session_id` | query | string (UUID) | ya | ID session. Harus dikirim lewat query, bukan body. |\n| `phone` | query | string | ya | Nomor WhatsApp yang dicari. |\n\nDengan API key session, permintaan ditolak dengan 401 jika `session_id` tidak ada di query atau bukan milik key tersebut."
           },
-          "response": []
+          "response": [
+            {
+              "name": "401 session_id bukan milik API key",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/contacts?session_id={{id}}&phone={{phone}}",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "contacts"
+                  ],
+                  "query": [
+                    {
+                      "key": "session_id",
+                      "value": "{{id}}"
+                    },
+                    {
+                      "key": "phone",
+                      "value": "{{phone}}"
+                    }
+                  ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 401,\n    \"message\": \"Access denied\"\n}"
+            }
+          ]
         }
-      ]
+      ],
+      "description": "**Autentikasi:** header `X-Api-Key`, berisi admin key atau API key milik session.\n\nJika memakai API key session, semua `session_id` di dalam permintaan (query, body, dan setiap item `data[]`) harus milik session tersebut. Satu saja yang berbeda membuat seluruh permintaan ditolak dengan 401. Pada permintaan GET, `session_id` wajib dikirim lewat query."
     },
     {
       "name": "group",
@@ -1479,9 +1712,46 @@
                   "value": "{{id}}"
                 }
               ]
-            }
+            },
+            "description": "Mengambil daftar grup yang diikuti session.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key atau API key milik session tersebut.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key atau API key milik session yang diminta. |\n| `session_id` | query | string (UUID) | ya | ID session. Harus dikirim lewat query, bukan body. |\n\nDengan API key session, permintaan ditolak dengan 401 jika `session_id` tidak ada di query atau bukan milik key tersebut."
           },
-          "response": []
+          "response": [
+            {
+              "name": "401 session_id bukan milik API key",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/groups?session_id={{id}}",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "groups"
+                  ],
+                  "query": [
+                    {
+                      "key": "session_id",
+                      "value": "{{id}}"
+                    }
+                  ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 401,\n    \"message\": \"Access denied\"\n}"
+            }
+          ]
         },
         {
           "name": "group info",
@@ -1509,9 +1779,51 @@
                   "value": "xxx@g.us"
                 }
               ]
-            }
+            },
+            "description": "Mengambil informasi sebuah grup.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key atau API key milik session tersebut.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key atau API key milik session yang diminta. |\n| `session_id` | query | string (UUID) | ya | ID session. Harus dikirim lewat query, bukan body. |\n| `group_id` | query | string | ya | ID grup, berakhiran `@g.us`. |\n\nDengan API key session, permintaan ditolak dengan 401 jika `session_id` tidak ada di query atau bukan milik key tersebut."
           },
-          "response": []
+          "response": [
+            {
+              "name": "401 session_id bukan milik API key",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/groups/info?session_id={{id}}&group_id=xxx@g.us",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "groups",
+                    "info"
+                  ],
+                  "query": [
+                    {
+                      "key": "session_id",
+                      "value": "{{id}}"
+                    },
+                    {
+                      "key": "group_id",
+                      "value": "xxx@g.us"
+                    }
+                  ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 401,\n    \"message\": \"Access denied\"\n}"
+            }
+          ]
         },
         {
           "name": "add participants",
@@ -1688,11 +2000,54 @@
                   "value": "xxx@g.us"
                 }
               ]
-            }
+            },
+            "description": "Mengambil kode undangan sebuah grup.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key atau API key milik session tersebut.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key atau API key milik session yang diminta. |\n| `session_id` | query | string (UUID) | ya | ID session. Harus dikirim lewat query, bukan body. |\n| `group_id` | query | string | ya | ID grup, berakhiran `@g.us`. |\n\nDengan API key session, permintaan ditolak dengan 401 jika `session_id` tidak ada di query atau bukan milik key tersebut."
           },
-          "response": []
+          "response": [
+            {
+              "name": "401 session_id bukan milik API key",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/groups/invite-code?session_id={{id}}&group_id=xxx@g.us",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "groups",
+                    "invite-code"
+                  ],
+                  "query": [
+                    {
+                      "key": "session_id",
+                      "value": "{{id}}"
+                    },
+                    {
+                      "key": "group_id",
+                      "value": "xxx@g.us"
+                    }
+                  ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 401,\n    \"message\": \"Access denied\"\n}"
+            }
+          ]
         }
-      ]
+      ],
+      "description": "**Autentikasi:** header `X-Api-Key`, berisi admin key atau API key milik session.\n\nJika memakai API key session, semua `session_id` di dalam permintaan (query, body, dan setiap item `data[]`) harus milik session tersebut. Satu saja yang berbeda membuat seluruh permintaan ditolak dengan 401. Pada permintaan GET, `session_id` wajib dikirim lewat query."
     },
     {
       "name": "webhook",
