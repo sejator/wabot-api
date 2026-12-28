@@ -516,7 +516,7 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
         sessionId: session.id,
         sessionName: session.name,
         sessionAttributes: session.attributes as SessionAttributes,
-        isConnected: () => !!sock?.user,
+        isConnected: () => !!sock?.user && sock.ws.isOpen,
       };
 
       if (!this.connectorRegistry.isDeleting(session.id)) {
