@@ -175,7 +175,7 @@ WABOT_SESSION_PATH=/path/to/project/wabot-api/.wabot_auth
 # Encryption key (32 bytes base64 recommended)
 AUTH_STATE_ENCRYPTION_KEY=xxx-32-bytes-base64-encoded-key-xxx
 
-# Admin API key
+# Admin API key (wajib di production)
 WABOT_API_KEY=
 
 # Unduhan media (image/video/document/sticker)
@@ -191,7 +191,7 @@ Pastikan `AUTH_STATE_ENCRYPTION_KEY` memiliki panjang & format sesuai yang dihar
 
 Semua endpoint (kecuali `/health`) butuh header `X-Api-Key`. Ada dua jenis key:
 
-- **Admin key** (`WABOT_API_KEY`) — akses penuh, dipakai untuk manajemen session (`POST/PUT/DELETE/GET /sessions`, `/webhooks/failed`). Opsional: kalau dikosongkan, key acak digenerate otomatis saat startup dan dicatat ke log (hanya berlaku sampai proses restart).
+- **Admin key** (`WABOT_API_KEY`) — akses penuh, dipakai untuk manajemen session (`POST/PUT/DELETE/GET /sessions`, `/webhooks/failed`). Wajib diset di production; tanpa ini aplikasi gagal start. Di luar production boleh kosong: key acak digenerate dan nilainya tidak ditampilkan.
 - **Session API key** (`sessions.api_key`, dikembalikan sekali saat `POST /sessions`) — hanya untuk endpoint `/send/*`, dan hanya untuk `session_id` miliknya sendiri.
 
 ```bash
