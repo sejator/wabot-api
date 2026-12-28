@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   CreateMessageDto,
   CreateMessageMultipleDto,
@@ -41,6 +45,8 @@ export class MessagesService {
 
   /** Ambil riwayat pesan untuk sebuah session */
   async listMessages(sessionId: string, limit = 50, offset = 0) {
+    this.assertSessionId(sessionId);
+
     const messages = await this.prisma.message.findMany({
       where: { session_id: sessionId },
       orderBy: { created_at: 'desc' },
@@ -53,12 +59,21 @@ export class MessagesService {
 
   /** Ambil status satu pesan berdasarkan ID (diverifikasi milik session tsb) */
   async getMessage(sessionId: string, messageId: string) {
+    this.assertSessionId(sessionId);
+
     const message = await this.prisma.message.findFirst({
       where: { id: messageId, session_id: sessionId },
     });
     if (!message) throw new NotFoundException('Message not found');
 
     return sanitizeMessage(message);
+  }
+
+  /** Prisma mengabaikan filter undefined, tanpa cek ini pesan semua session ikut terbaca */
+  private assertSessionId(sessionId: unknown): void {
+    if (typeof sessionId !== 'string' || !sessionId) {
+      throw new BadRequestException('session_id wajib diisi');
+    }
   }
 
   /** Kirim pesan teks */

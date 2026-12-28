@@ -371,11 +371,18 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
   }
 
   async stop(sessionId: string) {
-    const connector = this.connectorRegistry.get(sessionId);
+    const connector = this.connectorRegistry.peek(sessionId);
     if (!connector) return;
 
     try {
       await connector.wabot.logout();
+    } catch (err) {
+      this.logger.error(`Error logout session ${sessionId}: ${err}`);
+    }
+
+    // logout tidak menutup browser, jadi tutup eksplisit
+    try {
+      await connector.wabot.close();
     } catch (err) {
       this.logger.error(`Error stopping session ${sessionId}: ${err}`);
     }
