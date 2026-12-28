@@ -2,6 +2,7 @@ import {
   decodeWsToken,
   signWsToken,
   verifyWsToken,
+  WS_TOKEN_MAX_NAME,
   WS_TOKEN_MAX_TTL,
 } from './ws-token.util';
 import * as crypto from 'crypto';
@@ -45,6 +46,27 @@ describe('ws-token util', () => {
     const now = Math.floor(Date.now() / 1000);
     expect(verifyWsToken(make(now - 1), secret)).toBeNull();
     expect(verifyWsToken(make(now + WS_TOKEN_MAX_TTL + 60), secret)).toBeNull();
+  });
+
+  it('decode menolak klaim atau signature yang pasti tidak sah', () => {
+    const now = Math.floor(Date.now() / 1000);
+    const make = (claims: object, signature = 'a'.repeat(64)) =>
+      `${Buffer.from(JSON.stringify(claims)).toString('base64url')}.${signature}`;
+    const valid = { name: 'dev1', exp: now + 60 };
+
+    expect(decodeWsToken(make(valid))).toEqual(valid);
+    expect(decodeWsToken(make({ ...valid, exp: now - 1 }))).toBeNull();
+    expect(
+      decodeWsToken(make({ ...valid, exp: now + WS_TOKEN_MAX_TTL + 60 })),
+    ).toBeNull();
+    expect(decodeWsToken(make({ ...valid, name: '' }))).toBeNull();
+    expect(
+      decodeWsToken(
+        make({ ...valid, name: 'x'.repeat(WS_TOKEN_MAX_NAME + 1) }),
+      ),
+    ).toBeNull();
+    expect(decodeWsToken(make(valid, 'abc'))).toBeNull();
+    expect(decodeWsToken(make(valid, 'z'.repeat(64)))).toBeNull();
   });
 
   it('decode token rusak → null', () => {

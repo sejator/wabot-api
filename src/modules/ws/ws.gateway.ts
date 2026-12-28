@@ -18,7 +18,11 @@ import { EngineType, SessionAttributes } from 'src/common/types/session.type';
 import { decodeWsToken, verifyWsToken } from 'src/common/utils/ws-token.util';
 import { SessionsService } from '../sessions/sessions.service';
 import { CreateSessionDto } from '../sessions/dto/create-session.dto';
-import { formatDateTime } from 'src/common/utils/general.util';
+import {
+  formatDateTime,
+  sanitizeForLog,
+  stringifyError,
+} from 'src/common/utils/general.util';
 
 /** Event yang dikirim server ke klien WS */
 type WsServerEvent = WebhookEvent | 'session.subscribed';
@@ -50,6 +54,8 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   /** Batas pesan masuk per koneksi dalam satu jendela waktu */
   private readonly MESSAGE_LIMIT = 20;
   private readonly MESSAGE_WINDOW = 10000; // 10 detik
+  /** Batas koneksi aktif per session */
+  private readonly CONNECTION_LIMIT = 20;
 
   constructor(private readonly sessions: SessionsService) {
     this.registerGlobalListeners();
@@ -57,6 +63,15 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   async handleConnection(client: WebSocket, req: Request) {
+    try {
+      await this.acceptConnection(client, req);
+    } catch (err) {
+      this.logger.error(`Handshake WebSocket gagal: ${this.logError(err)}`);
+      client.close(1011, 'Internal error');
+    }
+  }
+
+  private async acceptConnection(client: WebSocket, req: Request) {
     const url = new URL(req.url, `http://${req.headers.host}`);
     const authRequired = process.env.WS_AUTH_REQUIRED !== 'false';
 
@@ -75,6 +90,22 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return;
     }
     const device = auth.session;
+
+    // klien sudah putus selagi autentikasi, jangan memakan jatah koneksi
+    if (
+      client.readyState === client.CLOSING ||
+      client.readyState === client.CLOSED
+    ) {
+      return;
+    }
+
+    if (this.countConnections(device.id) >= this.CONNECTION_LIMIT) {
+      this.logger.warn(
+        `Koneksi WebSocket ditolak untuk session ${sanitizeForLog(device.name)}: melewati batas ${this.CONNECTION_LIMIT} koneksi`,
+      );
+      client.close(1008, 'Too many connections');
+      return;
+    }
 
     // key unik per koneksi, biar beberapa tab untuk session yang sama tidak saling timpa
     const clientId = `${device.name}#${this.generateClientId()}`;
@@ -98,7 +129,7 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       messageCount: 0,
     });
 
-    this.logger.log(`Client connected: ${clientId}`);
+    this.logger.log(`Client connected: ${sanitizeForLog(clientId)}`);
 
     client.on('pong', () => {
       const clientData = this.clients.get(clientId);
@@ -116,11 +147,17 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         };
 
         if (parsed.event === 'session.subscribe') {
-          void this.handleSubscribe(client, parsed.data ?? {});
+          this.runHandler(
+            client,
+            this.handleSubscribe(client, parsed.data ?? {}),
+          );
         }
 
         if (parsed.event === 'session.created') {
-          void this.handleCreateSession(client, parsed.data ?? {});
+          this.runHandler(
+            client,
+            this.handleCreateSession(client, parsed.data ?? {}),
+          );
         }
 
         if (parsed.event === 'session.connected') {
@@ -137,7 +174,10 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
           }
         }
       } catch (err) {
-        this.logger.error(`Invalid message from ${clientId}: ${err}`);
+        // pesan error JSON.parse memuat potongan input klien
+        this.logger.error(
+          `Invalid message from ${sanitizeForLog(clientId)}: ${this.logError(err)}`,
+        );
       }
     });
   }
@@ -146,8 +186,32 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const clientId = client.id;
     if (clientId) {
       this.removeClient(clientId);
-      this.logger.log(`Client disconnected: ${clientId}`);
+      this.logger.log(`Client disconnected: ${sanitizeForLog(clientId)}`);
     }
+  }
+
+  /** Jalankan handler async; error dibalas ke klien, bukan jadi unhandled rejection */
+  private runHandler(client: WebSocket, task: Promise<void>) {
+    task.catch((err) => {
+      this.logger.error(
+        `Gagal memproses pesan ${sanitizeForLog(client.id ?? '')}: ${this.logError(err)}`,
+      );
+      this.sendToClient(client, 'session.error', {
+        message: 'Gagal memproses permintaan',
+      });
+    });
+  }
+
+  private logError(err: unknown): string {
+    return sanitizeForLog(stringifyError(err), 300);
+  }
+
+  private countConnections(sessionId: string): number {
+    let count = 0;
+    for (const clientData of this.clients.values()) {
+      if (clientData.sessionId === sessionId) count++;
+    }
+    return count;
   }
 
   private removeClient(clientId: string) {
@@ -161,7 +225,7 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (!clientData) return;
 
     this.removeClient(clientId);
-    this.logger.log(`Koneksi ${clientId} ditutup: ${reason}`);
+    this.logger.log(`Koneksi ${sanitizeForLog(clientId)} ditutup: ${reason}`);
     clientData.socket.close(1008, reason);
   }
 
@@ -180,7 +244,7 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (clientData.messageCount <= this.MESSAGE_LIMIT) return true;
 
     if (clientData.messageCount === this.MESSAGE_LIMIT + 1) {
-      this.logger.warn(`Laju pesan ${clientId} melewati batas`);
+      this.logger.warn(`Laju pesan ${sanitizeForLog(clientId)} melewati batas`);
       this.sendToClient(clientData.socket, 'session.error', {
         message: 'Terlalu banyak pesan, coba lagi nanti',
       });
@@ -356,7 +420,7 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     for (const [clientId, { socket, sessions }] of this.clients.entries()) {
       if (sessions.has(sessionName)) {
         this.sendToClient(socket, event, payload);
-        this.logger.log(`Event ${event} sent to ${clientId}`);
+        this.logger.log(`Event ${event} sent to ${sanitizeForLog(clientId)}`);
       }
     }
   }
@@ -365,7 +429,9 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     setInterval(() => {
       for (const [clientId, clientData] of this.clients.entries()) {
         if (!clientData.isAlive) {
-          this.logger.log(`Terminating inactive client: ${clientId}`);
+          this.logger.log(
+            `Terminating inactive client: ${sanitizeForLog(clientId)}`,
+          );
           clientData.socket.terminate();
           this.removeClient(clientId);
           continue;
@@ -376,7 +442,9 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         try {
           clientData.socket.ping();
         } catch (err) {
-          this.logger.error(`Ping failed for ${clientId}: ${err}`);
+          this.logger.error(
+            `Ping failed for ${sanitizeForLog(clientId)}: ${err}`,
+          );
         }
       }
     }, this.HEARTBEAT_INTERVAL);
@@ -386,7 +454,9 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private async authenticate(token: string | null, clientId: string | null) {
     const claims = token ? decodeWsToken(token) : null;
     if (!token || !claims || (clientId && clientId !== claims.name)) {
-      this.logger.warn('Koneksi WebSocket ditolak: token tidak valid');
+      this.logger.warn(
+        'Koneksi WebSocket ditolak: token tidak valid/kedaluwarsa',
+      );
       return null;
     }
 
@@ -396,7 +466,7 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     if (!session || !secret || !verifyWsToken(token, secret)) {
       this.logger.warn(
-        `Koneksi WebSocket ditolak untuk session ${claims.name}: token tidak valid/kedaluwarsa`,
+        `Koneksi WebSocket ditolak untuk session ${sanitizeForLog(claims.name)}: token tidak valid`,
       );
       return null;
     }

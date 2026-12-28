@@ -13,6 +13,7 @@ describe('WsGateway', () => {
   let gateway: WsGateway;
   const find = jest.fn<AsyncFn>();
   const connect = jest.fn<AsyncFn>();
+  const create = jest.fn<AsyncFn>();
 
   const session = {
     id: 's1',
@@ -27,6 +28,9 @@ describe('WsGateway', () => {
     const send = jest.fn<(raw: string) => void>();
     const handlers: Record<string, (raw: string) => void> = {};
     const socket = {
+      CLOSING: 2,
+      CLOSED: 3,
+      readyState: 1,
       close,
       send,
       on: (event: string, handler: (raw: string) => void) => {
@@ -67,12 +71,13 @@ describe('WsGateway', () => {
   beforeEach(async () => {
     find.mockReset();
     connect.mockReset();
+    create.mockReset();
     delete process.env.WS_AUTH_REQUIRED;
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         WsGateway,
-        { provide: SessionsService, useValue: { find, connect } },
+        { provide: SessionsService, useValue: { find, connect, create } },
       ],
     }).compile();
 
@@ -191,6 +196,63 @@ describe('WsGateway', () => {
       await message({ event: 'session.created' });
       expect(sent().map((m) => m.event)).toEqual(['session.error']);
     });
+  });
+
+  describe('batas handshake dan koneksi', () => {
+    it('token kedaluwarsa ditolak tanpa query DB', async () => {
+      const { token } = signWsToken('dev1', 'sec', 1);
+      await jest.advanceTimersByTimeAsync(2_000);
+      const { socket, close } = fakeClient();
+      await gateway.handleConnection(socket, req(`token=${token}`));
+      expect(close).toHaveBeenCalledWith(1008, 'Unauthorized');
+      expect(find).not.toHaveBeenCalled();
+    });
+
+    it('koneksi ke-21 untuk session yang sama ditolak sampai ada yang putus', async () => {
+      const clients: Awaited<ReturnType<typeof connectClient>>[] = [];
+      for (let i = 0; i < 20; i++) clients.push(await connectClient());
+      expect(clients.every((c) => c.close.mock.calls.length === 0)).toBe(true);
+
+      const rejected = await connectClient();
+      expect(rejected.close).toHaveBeenCalledWith(1008, 'Too many connections');
+
+      gateway.handleDisconnect(clients[0].socket);
+      const accepted = await connectClient();
+      expect(accepted.close).not.toHaveBeenCalled();
+    });
+
+    it('klien yang putus selagi autentikasi tidak didaftarkan', async () => {
+      find.mockResolvedValue(session);
+      const { token } = signWsToken('dev1', 'sec');
+      const { socket } = fakeClient();
+      Object.assign(socket, { readyState: 3 });
+      await gateway.handleConnection(socket, req(`token=${token}`));
+      expect(socket.id).toBeUndefined();
+    });
+
+    it('error saat handshake menutup koneksi, bukan rejection', async () => {
+      const { socket, close } = fakeClient();
+      const broken = { url: '/ws', headers: { host: 'a b' } };
+      await gateway.handleConnection(socket, broken as unknown as Request);
+      expect(close).toHaveBeenCalledWith(1011, 'Internal error');
+    });
+  });
+
+  it('session gagal dibuat dibalas session.error', async () => {
+    process.env.WS_AUTH_REQUIRED = 'false';
+    find.mockResolvedValueOnce(session);
+    const { socket, message, sent } = fakeClient();
+    await gateway.handleConnection(socket, req('clientId=dev1'));
+
+    find.mockRejectedValueOnce(new Error('tidak ada'));
+    create.mockRejectedValueOnce(new Error('db mati'));
+    await message({ event: 'session.created', data: { name: 'baru' } });
+    expect(sent()).toEqual([
+      {
+        event: 'session.error',
+        data: { message: 'Gagal memproses permintaan' },
+      },
+    ]);
   });
 
   it('pesan melebihi batas diabaikan sampai jendela berikutnya', async () => {

@@ -16,7 +16,7 @@
             "header": [],
             "body": {
               "mode": "raw",
-              "raw": "{\r\n    \"name\": \"XXX\", // harus unique tanpa spasi\r\n    \"engine\": \"baileys\", // engine aktif: baileys | wwebjs | wppconnect\r\n    \"attributes\": {\r\n        // opsional\r\n        \"message_delay\": 15, // untuk jeda pengiriman pesan, dalam detik\r\n        \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\", // untuk semua event (status, incoming, session)\r\n        \"webhook_secret\": \"xxx\" // untuk membuat HMAC SHA256 signature\r\n    }\r\n}",
+              "raw": "{\r\n    \"name\": \"XXX\", // harus unique tanpa spasi\r\n    \"engine\": \"baileys\", // engine aktif: baileys | wwebjs | wppconnect\r\n    \"attributes\": {\r\n        // opsional\r\n        \"message_delay\": 15, // untuk jeda pengiriman pesan, dalam detik\r\n        \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\", // untuk semua event (status, incoming, session)\r\n        \"webhook_secret\": \"ganti-dengan-secret-acak-minimal-32-karakter\" // untuk membuat HMAC SHA256 signature\r\n    }\r\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -43,7 +43,7 @@
                 "header": [],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\r\n    \"name\": \"XXX\", // harus unique tanpa spasi\r\n    \"engine\": \"baileys\",\r\n    \"attributes\": {\r\n        // opsional\r\n        \"message_delay\": 15, // untuk jeda pengiriman pesan, dalam detik\r\n        \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\", // untuk semua event (status, incoming, session)\r\n        \"webhook_secret\": \"xxx\" // untuk membuat HMAC SHA256 signature\r\n    }\r\n}",
+                  "raw": "{\r\n    \"name\": \"XXX\", // harus unique tanpa spasi\r\n    \"engine\": \"baileys\",\r\n    \"attributes\": {\r\n        // opsional\r\n        \"message_delay\": 15, // untuk jeda pengiriman pesan, dalam detik\r\n        \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\", // untuk semua event (status, incoming, session)\r\n        \"webhook_secret\": \"ganti-dengan-secret-acak-minimal-32-karakter\" // untuk membuat HMAC SHA256 signature\r\n    }\r\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -96,7 +96,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n    \"success\": true,\n    \"code\": 201,\n    \"data\": {\n        \"id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"engine\": \"baileys\",\n        \"attributes\": {\n            \"message_delay\": 15,\n            \"webhook_secret\": \"xxx\",\n            \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\"\n        },\n        \"connected\": false,\n        \"created_at\": \"2025-11-11T08:33:32.077Z\",\n        \"updated_at\": \"2025-11-11T08:33:32.077Z\"\n    }\n}"
+              "body": "{\n    \"success\": true,\n    \"code\": 201,\n    \"data\": {\n        \"id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"engine\": \"baileys\",\n        \"attributes\": {\n            \"message_delay\": 15,\n            \"webhook_secret\": \"ganti-dengan-secret-acak-minimal-32-karakter\",\n            \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\"\n        },\n        \"connected\": false,\n        \"created_at\": \"2025-11-11T08:33:32.077Z\",\n        \"updated_at\": \"2025-11-11T08:33:32.077Z\"\n    }\n}"
             }
           ]
         },
@@ -424,7 +424,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n    \"success\": true,\n    \"code\": 200,\n    \"data\": {\n        \"id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"engine\": \"baileys\",\n        \"attributes\": {\n            \"message_delay\": 15,\n            \"webhook_secret\": \"xxx\",\n            \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\"\n        },\n        \"connected\": false,\n        \"created_at\": \"2025-11-11T08:33:32.077Z\",\n        \"updated_at\": \"2025-11-11T08:36:24.948Z\"\n    }\n}"
+              "body": "{\n    \"success\": true,\n    \"code\": 200,\n    \"data\": {\n        \"id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"engine\": \"baileys\",\n        \"attributes\": {\n            \"message_delay\": 15,\n            \"webhook_secret\": \"ganti-dengan-secret-acak-minimal-32-karakter\",\n            \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\"\n        },\n        \"connected\": false,\n        \"created_at\": \"2025-11-11T08:33:32.077Z\",\n        \"updated_at\": \"2025-11-11T08:36:24.948Z\"\n    }\n}"
             }
           ]
         },
@@ -454,7 +454,7 @@
             "header": [],
             "body": {
               "mode": "raw",
-              "raw": "{\r\n    \"name\": \"XXX\", // harus unique tanpa spasi\r\n    \"engine\": \"baileys\", // engine aktif: baileys | wwebjs | wppconnect\r\n    \"attributes\": {\r\n        // opsional\r\n        \"message_delay\": 15, // untuk jeda pengiriman pesan, dalam detik\r\n        \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\", // untuk semua event (status, incoming, session)\r\n        \"webhook_secret\": \"xxx\" // untuk membuat HMAC SHA256 signature\r\n    }\r\n}",
+              "raw": "{\r\n    \"name\": \"XXX\", // harus unique tanpa spasi\r\n    \"engine\": \"baileys\", // engine aktif: baileys | wwebjs | wppconnect\r\n    \"attributes\": {\r\n        // opsional\r\n        \"message_delay\": 15, // untuk jeda pengiriman pesan, dalam detik\r\n        \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\", // untuk semua event (status, incoming, session)\r\n        \"webhook_secret\": \"ganti-dengan-secret-acak-minimal-32-karakter\" // untuk membuat HMAC SHA256 signature\r\n    }\r\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -482,7 +482,7 @@
                 "header": [],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\r\n    \"name\": \"XXX\", // harus unique tanpa spasi\r\n    \"engine\": \"baileys\",\r\n    \"attributes\": {\r\n        // opsional\r\n        \"message_delay\": 15, // untuk jeda pengiriman pesan, dalam detik\r\n        \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\", // untuk semua event (status, incoming, session)\r\n        \"webhook_secret\": \"xxx\" // untuk membuat HMAC SHA256 signature\r\n    }\r\n}",
+                  "raw": "{\r\n    \"name\": \"XXX\", // harus unique tanpa spasi\r\n    \"engine\": \"baileys\",\r\n    \"attributes\": {\r\n        // opsional\r\n        \"message_delay\": 15, // untuk jeda pengiriman pesan, dalam detik\r\n        \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\", // untuk semua event (status, incoming, session)\r\n        \"webhook_secret\": \"ganti-dengan-secret-acak-minimal-32-karakter\" // untuk membuat HMAC SHA256 signature\r\n    }\r\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -536,7 +536,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n    \"success\": true,\n    \"code\": 200,\n    \"data\": {\n        \"id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"engine\": \"baileys\",\n        \"attributes\": {\n            \"message_delay\": 15,\n            \"webhook_secret\": \"xxx\",\n            \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\"\n        },\n        \"connected\": false,\n        \"created_at\": \"2025-11-11T08:33:32.077Z\",\n        \"updated_at\": \"2025-11-11T08:33:58.754Z\"\n    }\n}"
+              "body": "{\n    \"success\": true,\n    \"code\": 200,\n    \"data\": {\n        \"id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"engine\": \"baileys\",\n        \"attributes\": {\n            \"message_delay\": 15,\n            \"webhook_secret\": \"ganti-dengan-secret-acak-minimal-32-karakter\",\n            \"webhook_url\": \"https://webhook.site/b7284a17-a660-48b1-aad2-75339d64971c\"\n        },\n        \"connected\": false,\n        \"created_at\": \"2025-11-11T08:33:32.077Z\",\n        \"updated_at\": \"2025-11-11T08:33:58.754Z\"\n    }\n}"
             }
           ]
         },
