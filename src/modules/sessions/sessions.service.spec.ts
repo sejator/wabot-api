@@ -295,6 +295,40 @@ describe('SessionsService', () => {
       });
     });
 
+    it('atribut yang tidak dikirim (undefined) tidak menghapus nilai lama', async () => {
+      const partial = {
+        message_delay: 2,
+        quota: undefined,
+        webhook_url: undefined,
+        webhook_secret: undefined,
+      };
+      await service.update('s1', { attributes: partial });
+      await service.create({
+        name: 'satu',
+        engine: 'baileys',
+        attributes: partial,
+      });
+
+      const merged = { ...locked, message_delay: 2 };
+      const [updated] = prisma.session.update.mock.calls[0] as [
+        { data: { attributes: unknown } },
+      ];
+      const [upserted] = prisma.session.upsert.mock.calls[0] as [
+        { update: { attributes: unknown } },
+      ];
+      expect(updated.data.attributes).toStrictEqual(merged);
+      expect(upserted.update.attributes).toStrictEqual(merged);
+    });
+
+    it('quota null tetap menjadikan kuota tanpa batas', async () => {
+      await service.update('s1', { attributes: { quota: null } });
+
+      const [{ data }] = prisma.session.update.mock.calls[0] as [
+        { data: { attributes: unknown } },
+      ];
+      expect(data.attributes).toStrictEqual({ ...locked, quota: null });
+    });
+
     it('create session baru membuat webhook_secret', async () => {
       prisma.$queryRaw.mockResolvedValue([]);
       await service.create({ name: 'satu', engine: 'baileys' });

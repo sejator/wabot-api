@@ -249,8 +249,7 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
 
           // merge, bukan replace, biar webhook_secret lama tidak hilang saat update
           const after: SessionAttributes = {
-            ...before,
-            ...dto.attributes,
+            ...this.mergeAttributes(before, dto.attributes),
             webhook_secret:
               dto.attributes?.webhook_secret ||
               before?.webhook_secret ||
@@ -311,7 +310,7 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
             (await this.lockAttributes(tx, Prisma.sql`id = ${id}`)) ?? {};
 
           // merge, bukan replace, biar webhook_secret lama tidak hilang saat update
-          const after: SessionAttributes = { ...before, ...dto.attributes };
+          const after = this.mergeAttributes(before, dto.attributes);
 
           const updatedSession = await tx.session.update({
             where: { id },
@@ -344,6 +343,20 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
       this.logger.error(`Gagal update session ${id}: ${error}`);
       throw new InternalServerErrorException('Internal server error');
     }
+  }
+
+  /**
+   * Field yang tidak dikirim bernilai undefined setelah validasi DTO, jadi
+   * diabaikan. null tetap dipakai (quota null = unlimited).
+   */
+  private mergeAttributes(
+    before: SessionAttributes | null,
+    changes: CreateSessionDto['attributes'],
+  ): SessionAttributes {
+    const sent = Object.entries(changes ?? {}).filter(
+      ([, value]) => value !== undefined,
+    );
+    return { ...before, ...Object.fromEntries(sent) };
   }
 
   /**
