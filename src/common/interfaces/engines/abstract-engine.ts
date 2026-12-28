@@ -14,6 +14,7 @@ import { SessionPayload } from 'src/common/types/wabot-event.types';
  */
 export abstract class AbstractEngine implements IEngine {
   protected readonly logger: FileLoggerService;
+  private readonly connecting = new Map<string, Promise<SessionPayload>>();
 
   constructor(
     protected readonly prisma: PrismaService,
@@ -23,9 +24,24 @@ export abstract class AbstractEngine implements IEngine {
   }
 
   /**
-   * Membuat koneksi baru dan menyimpan connector aktif.
+   * Membuat koneksi baru. Panggilan bersamaan untuk session yang sama
+   * menunggu proses connect yang sedang berjalan.
    */
-  abstract connect(session: Session): Promise<SessionPayload>;
+  connect(session: Session): Promise<SessionPayload> {
+    const running = this.connecting.get(session.id);
+    if (running) return running;
+
+    const attempt = this.openConnection(session).finally(() => {
+      this.connecting.delete(session.id);
+    });
+    this.connecting.set(session.id, attempt);
+    return attempt;
+  }
+
+  /**
+   * Proses connect spesifik engine, dipanggil lewat connect().
+   */
+  protected abstract openConnection(session: Session): Promise<SessionPayload>;
 
   /**
    * Menghentikan koneksi dan menghapus connector aktif.

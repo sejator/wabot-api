@@ -224,7 +224,7 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
     }
   }
 
-  async connect(session: Session): Promise<SessionPayload> {
+  protected async openConnection(session: Session): Promise<SessionPayload> {
     const sessionId = session.id;
     const sessionName = session.name;
     const folderNameToken = process.env.WABOT_SESSION_PATH || './.wabot_auth';
@@ -328,6 +328,9 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
             .catch(() => {});
 
           resolve('');
+        } else {
+          // tanpa ini connect() menggantung; diabaikan kalau QR sudah terkirim
+          reject(new Error('WPPConnect client tidak terhubung'));
         }
       } catch (err) {
         this.logger.error(
