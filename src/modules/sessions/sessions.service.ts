@@ -73,11 +73,13 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
       orderBy: { created_at: 'desc' },
     });
 
-    return sessions.map((session) => {
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { auth_state, api_key, ...sessionSafe } = session;
-      return sessionSafe;
-    });
+    return Promise.all(
+      sessions.map(async (session) => {
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        const { auth_state, api_key, ...sessionSafe } = session;
+        return { ...sessionSafe, connected: await this.isConnected(session) };
+      }),
+    );
   }
 
   /**
@@ -123,7 +125,7 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
     });
     if (!session) throw new NotFoundException('Session not found');
 
-    if (session.connected) {
+    if (await this.isConnected(session)) {
       throw new BadRequestException(
         'Session sudah terhubung, QR tidak tersedia',
       );
@@ -204,7 +206,7 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { auth_state, api_key, ...sessionSafe } = session;
-    return sessionSafe;
+    return { ...sessionSafe, connected: await this.isConnected(session) };
   }
 
   /** Buat token WebSocket untuk session (ditandatangani webhook_secret session) */
@@ -282,8 +284,12 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
 
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { auth_state, api_key, ...sessionSafe } = session;
+      const result = {
+        ...sessionSafe,
+        connected: await this.isConnected(session),
+      };
       // api_key hanya ditampilkan sekali saat session baru dibuat
-      return isNew ? { ...sessionSafe, api_key } : sessionSafe;
+      return isNew ? { ...result, api_key } : result;
     } catch (error) {
       this.logger.error(`Gagal create/update session ${dto.name}: ${error}`);
       throw new InternalServerErrorException('Internal server error');
@@ -330,7 +336,10 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
 
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { auth_state, api_key, ...sessionSafe } = updatedSession;
-      return sessionSafe;
+      return {
+        ...sessionSafe,
+        connected: await this.isConnected(updatedSession),
+      };
     } catch (error) {
       this.logger.error(`Gagal update session ${id}: ${error}`);
       throw new InternalServerErrorException('Internal server error');
@@ -408,17 +417,53 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async stop(session_id: string) {
-    const connector = this.connectorRegistry.get(session_id);
-    if (connector && connector.isConnected()) {
-      const engine = this.engineRegistry.get(connector.engine);
-      return await engine.stop(session_id);
-    }
+  /** Hentikan session, termasuk yang menunggu scan QR atau reconnect */
+  async stop(session_id: string): Promise<void> {
+    const engineName =
+      this.connectorRegistry.peek(session_id)?.engine ??
+      (await this.findEngineName(session_id));
+    if (!engineName) return;
 
-    const engineName = await this.findEngineName(session_id);
-    if (engineName === 'baileys') {
+    // pemilik lease tetap bisa menghentikan session walau Redis mati
+    if (engineName === 'baileys' && !(await this.lease.isOwner(session_id))) {
       await this.lease.assertNotHeldElsewhere(session_id);
     }
+
+    await this.engineRegistry.get(engineName).stop(session_id);
+    await this.clearStaleSession(session_id, engineName);
+  }
+
+  /**
+   * engine.stop() tidak berbuat apa-apa kalau tidak ada koneksi (mis. setelah
+   * 440), padahal session yang masih `connected` di DB akan disambungkan lagi
+   * saat startup.
+   */
+  private async clearStaleSession(
+    session_id: string,
+    engineName: string,
+  ): Promise<void> {
+    const session = await this.prisma.session.findUnique({
+      where: { id: session_id },
+      select: { connected: true },
+    });
+    if (!session?.connected || this.connectorRegistry.has(session_id)) return;
+
+    this.connectorRegistry.markDeleting(session_id);
+    try {
+      if (engineName === 'baileys') await this.lease.acquire(session_id);
+      await this.clearAuth(session_id);
+    } finally {
+      await this.lease.release(session_id);
+      this.connectorRegistry.unmarkDeleting(session_id);
+    }
+  }
+
+  private async clearAuth(session_id: string): Promise<void> {
+    await this.prisma.session.update({
+      where: { id: session_id },
+      data: { connected: false, auth_state: Prisma.DbNull },
+    });
+    await this.prisma.authKey.deleteMany({ where: { session_id } });
   }
 
   /** Return null kalau session tidak ada */
@@ -549,17 +594,7 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
 
       await this.stopEngine(session_id, engineName);
 
-      await this.prisma.session.update({
-        where: { id: session_id },
-        data: {
-          connected: false,
-          auth_state: Prisma.DbNull,
-        },
-      });
-
-      await this.prisma.authKey.deleteMany({
-        where: { session_id },
-      });
+      await this.clearAuth(session_id);
 
       this.connectorRegistry.unregister(session_id);
       wabot.emit('session.access_revoked', { session_id });
