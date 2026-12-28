@@ -36,7 +36,8 @@ Wabot API adalah **WhatsApp Notification Gateway** berbasis **NestJS 12** yang
 mendukung tiga engine WhatsApp yang bisa dipilih per-session:
 
 - **Baileys** — engine utama, auth state disimpan di Postgres (Prisma), mendukung
-  multi-instance karena tidak bergantung pada file lokal.
+  multi-instance karena tidak bergantung pada file lokal. Satu session tetap
+  hanya dipegang satu instance (lihat `SessionLeaseService` di 3.1).
 - **WWebJS** (`whatsapp-web.js`) — auth state di filesystem (`.wabot_auth`).
 - **WPPConnect** — auth state di filesystem (`.wabot_auth/wppconnect`).
 
@@ -69,6 +70,12 @@ Registry pattern:
   koneksi aktif (in-memory Map by `session_id`), termasuk mekanisme `markDeleting`/
   `isDeleting` untuk mencegah race condition saat `forceDelete` bersamaan dengan
   reconnect (lihat commit `fd22ea5`).
+- [`SessionLeaseService`](src/common/interfaces/engines/session-lease.service.ts) — lease
+  Redis per session, khusus Baileys (TTL 30 detik, diperpanjang tiap 10 detik).
+  `BaileysEngine` mengambilnya **sebelum** membaca auth state dan memegangnya
+  selama reconnect. Jalur baru yang mengakhiri koneksi wajib memanggil
+  `releaseLease()`. Lease hilang = tutup socket tanpa logout dan tanpa menghapus
+  auth. WWebJS/WPPConnect tidak memakai lease, jadi hanya untuk satu instance.
 
 **Aturan:** kalau perlu tambah engine baru, ikuti kontrak `IEngine` +
 `abstract-message-engine`, daftarkan di `EngineModule`, jangan bikin jalur khusus di

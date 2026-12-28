@@ -17,6 +17,8 @@ async function bootstrap() {
   const logger = app.get(FileLoggerService);
 
   app.useLogger(logger);
+  // supaya onModuleDestroy jalan dan lease session dilepas saat berhenti
+  app.enableShutdownHooks(['SIGTERM', 'SIGINT']);
   app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
 
   app.useGlobalInterceptors(new ResponseInterceptor());

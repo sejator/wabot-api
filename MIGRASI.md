@@ -223,6 +223,15 @@ wss://<host>/ws?token=<TOKEN>&clientId=<nama session>
 
 Selama klien WebSocket belum diperbarui, Anda bisa sementara mengisi `WS_AUTH_REQUIRED=false`.
 
+### 6.5 Kepemilikan session Baileys
+
+Satu session Baileys hanya dipegang satu instance. Penandanya disimpan di Redis selama 30 detik dan diperpanjang otomatis.
+
+- Permintaan `connect`, `reconnect`, `DELETE /sessions/{id}`, dan `DELETE /sessions/{id}/force` dibalas `409` kalau session dipegang instance lain. Coba lagi setelah beberapa detik.
+- Permintaan yang sama dibalas `503` kalau Redis tidak tersedia. Session yang sudah tersambung tetap berjalan.
+- Hentikan aplikasi dengan `SIGTERM` atau `SIGINT` (bawaan Docker, pm2, dan systemd) supaya penanda langsung dilepas. Setelah _crash_ atau `SIGKILL`, session tersambung lagi dalam sekitar 40 detik.
+- Kalau menjalankan lebih dari satu instance, arahkan permintaan `/send/*` dan endpoint per-session lain ke instance pemegang session. Instance lain membalas `404`. WWebJS dan WPPConnect hanya mendukung satu instance.
+
 ---
 
 ## 7. Verifikasi setelah deploy
