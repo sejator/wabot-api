@@ -21,6 +21,7 @@ import {
   Whatsapp as WppClient,
 } from '@wppconnect-team/wppconnect';
 import { formatDateTime, stringifyError } from 'src/common/utils/general.util';
+import { advanceMessageStatus } from 'src/common/utils/message-status.util';
 import { wabot } from 'src/common/events/wabot.events';
 import {
   MessagePayload,
@@ -132,6 +133,9 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
   private async handleAckMessage(session: Session, ack: Ack) {
     let newStatus: 'sent' | 'delivered' | 'read' | 'failed';
     switch (ack.ack) {
+      case AckType.CLOCK: // masih pending, status di DB belum berubah
+      case AckType.PEER: // ack antar perangkat sendiri, bukan status penerima
+        return;
       case AckType.SENT:
         newStatus = 'sent';
         break;
@@ -146,31 +150,13 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
         newStatus = 'failed';
     }
 
-    const data: Record<string, any> = {
-      status: newStatus,
-    };
-    if (newStatus === 'delivered') {
-      data.delivered_at = new Date();
-    } else if (newStatus === 'read') {
-      data.read_at = new Date();
-    }
-
     try {
-      await this.prisma.message.updateMany({
-        where: {
-          session_id: session.id,
-          message_id: ack.id._serialized,
-        },
-        data,
-      });
-
-      const message = await this.prisma.message.findFirst({
-        where: {
-          session_id: session.id,
-          message_id: ack.id._serialized,
-        },
-      });
-
+      const message = await advanceMessageStatus(
+        this.prisma,
+        session.id,
+        ack.id._serialized,
+        newStatus,
+      );
       if (!message) return;
 
       const payload: MessagePayload = {
