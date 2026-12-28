@@ -26,6 +26,10 @@ describe('MessagesService', () => {
     getSanitizedMessage: jest.fn((m: unknown) => m),
   };
 
+  const prisma = {
+    message: { findMany: jest.fn<AsyncFn>(), findFirst: jest.fn<AsyncFn>() },
+  };
+
   const dto: CreateMessageDto = {
     session_id: 's1',
     phone: '08123',
@@ -43,7 +47,7 @@ describe('MessagesService', () => {
         { provide: WWebJSMessageEngine, useValue: {} },
         { provide: WppConnectMessageEngine, useValue: {} },
         { provide: SessionsService, useValue: sessions },
-        { provide: PrismaService, useValue: {} },
+        { provide: PrismaService, useValue: prisma },
       ],
     }).compile();
 
@@ -93,5 +97,18 @@ describe('MessagesService', () => {
     expect(baileys.sendText).toHaveBeenCalledWith(
       expect.objectContaining({ message_id: 'WAMSG1', phone: '628123@lid' }),
     );
+  });
+
+  it('menolak baca pesan tanpa session_id (filter undefined = semua session)', async () => {
+    const kosong = undefined as unknown as string;
+
+    await expect(service.listMessages(kosong)).rejects.toThrow(
+      'session_id wajib diisi',
+    );
+    await expect(service.getMessage(kosong, 'm1')).rejects.toThrow(
+      'session_id wajib diisi',
+    );
+    expect(prisma.message.findMany).not.toHaveBeenCalled();
+    expect(prisma.message.findFirst).not.toHaveBeenCalled();
   });
 });

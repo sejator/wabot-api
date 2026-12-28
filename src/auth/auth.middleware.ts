@@ -92,12 +92,7 @@ export class AuthMiddleware implements NestMiddleware, OnModuleInit {
     });
     if (!session) return false;
 
-    const body = req.body as
-      { session_id?: string; data?: { session_id?: string }[] } | undefined;
-
-    const sessionIds = Array.isArray(body?.data)
-      ? body.data.map((item) => item.session_id)
-      : [body?.session_id ?? (req.query.session_id as string | undefined)];
+    const sessionIds = this.collectSessionIds(req);
 
     // fail closed: array kosong bukan "authorized"
     const authorized =
@@ -109,5 +104,29 @@ export class AuthMiddleware implements NestMiddleware, OnModuleInit {
     }
 
     return authorized;
+  }
+
+  /**
+   * Kumpulkan semua session_id di request (query, body, body.data[]), bukan
+   * hanya satu sumber, supaya nilai yang dipakai controller pasti ikut dicek.
+   */
+  private collectSessionIds(req: Request): unknown[] {
+    const body = req.body as
+      { session_id?: unknown; data?: unknown } | undefined;
+    const ids: unknown[] = [];
+
+    // controller GET membaca query, jadi query wajib ada (undefined = ditolak)
+    const isRead = req.method === 'GET' || req.method === 'HEAD';
+    if (isRead || req.query.session_id !== undefined) {
+      ids.push(req.query.session_id);
+    }
+    if (body?.session_id !== undefined) ids.push(body.session_id);
+    if (Array.isArray(body?.data)) {
+      for (const item of body.data as ({ session_id?: unknown } | null)[]) {
+        ids.push(item?.session_id);
+      }
+    }
+
+    return ids;
   }
 }
