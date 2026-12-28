@@ -2,6 +2,7 @@ import { jest } from '@jest/globals';
 import { Test, TestingModule } from '@nestjs/testing';
 import { WsGateway } from './ws.gateway';
 import { SessionsService } from '../sessions/sessions.service';
+import { wabot } from 'src/common/events/wabot.events';
 import { signWsToken } from 'src/common/utils/ws-token.util';
 import type { WebSocket } from 'ws';
 import type { Request } from 'express';
@@ -11,6 +12,7 @@ type AsyncFn = (...args: any[]) => Promise<any>;
 describe('WsGateway', () => {
   let gateway: WsGateway;
   const find = jest.fn<AsyncFn>();
+  const connect = jest.fn<AsyncFn>();
 
   const session = {
     id: 's1',
@@ -22,12 +24,31 @@ describe('WsGateway', () => {
 
   const fakeClient = () => {
     const close = jest.fn();
+    const send = jest.fn<(raw: string) => void>();
+    const handlers: Record<string, (raw: string) => void> = {};
     const socket = {
       close,
-      on: jest.fn(),
-      send: jest.fn(),
+      send,
+      on: (event: string, handler: (raw: string) => void) => {
+        handlers[event] = handler;
+      },
     } as unknown as WebSocket;
-    return { socket, close };
+    const message = async (body: unknown) => {
+      handlers.message(JSON.stringify(body));
+      await jest.advanceTimersByTimeAsync(0);
+    };
+    const sent = () =>
+      send.mock.calls.map(
+        ([raw]) => JSON.parse(raw) as { event: string; data: any },
+      );
+    return { socket, close, message, sent };
+  };
+  const connectClient = async (ttl?: number) => {
+    find.mockResolvedValue(session);
+    const client = fakeClient();
+    const { token } = signWsToken('dev1', 'sec', ttl);
+    await gateway.handleConnection(client.socket, req(`token=${token}`));
+    return client;
   };
   const req = (query: string) =>
     ({
@@ -45,10 +66,14 @@ describe('WsGateway', () => {
 
   beforeEach(async () => {
     find.mockReset();
+    connect.mockReset();
     delete process.env.WS_AUTH_REQUIRED;
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [WsGateway, { provide: SessionsService, useValue: { find } }],
+      providers: [
+        WsGateway,
+        { provide: SessionsService, useValue: { find, connect } },
+      ],
     }).compile();
 
     gateway = module.get<WsGateway>(WsGateway);
@@ -95,5 +120,90 @@ describe('WsGateway', () => {
     const { socket: client, close } = fakeClient();
     await gateway.handleConnection(client, req('clientId=dev1'));
     expect(close).not.toHaveBeenCalled();
+  });
+
+  describe('masa berlaku akses', () => {
+    const incoming = { id: 'm1', session_id: 's1', name: 'dev1', engine: 'x' };
+
+    it('koneksi ditutup saat token habis dan berhenti menerima event', async () => {
+      const { close, message, sent } = await connectClient(20);
+      await message({ event: 'session.subscribe' });
+      wabot.emit('message.incoming', incoming);
+      expect(sent().at(-1)?.event).toBe('message.incoming');
+
+      await jest.advanceTimersByTimeAsync(18_000);
+      expect(close).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(2_000);
+      expect(close).toHaveBeenCalledWith(1008, 'Token expired');
+
+      const before = sent().length;
+      wabot.emit('message.incoming', incoming);
+      await message({ event: 'session.subscribe' });
+      expect(sent()).toHaveLength(before);
+    });
+
+    it('timer dibersihkan saat klien terputus', async () => {
+      const { socket, close } = await connectClient(20);
+      gateway.handleDisconnect(socket);
+      await jest.advanceTimersByTimeAsync(20_000);
+      expect(close).not.toHaveBeenCalled();
+    });
+
+    it('koneksi ditutup saat akses session dicabut', async () => {
+      const { close } = await connectClient();
+      wabot.emit('session.access_revoked', { session_id: 's2' });
+      expect(close).not.toHaveBeenCalled();
+      wabot.emit('session.access_revoked', { session_id: 's1' });
+      expect(close).toHaveBeenCalledWith(1008, 'Session access revoked');
+    });
+  });
+
+  describe('subscribe', () => {
+    it('tidak memicu connect', async () => {
+      const { message, sent } = await connectClient();
+      await message({ event: 'session.subscribe', data: { name: 'dev1' } });
+      expect(sent()[0]).toMatchObject({
+        event: 'session.subscribed',
+        data: { session_id: 's1', name: 'dev1', connected: true },
+      });
+      expect(connect).not.toHaveBeenCalled();
+    });
+
+    it('tolak session di luar token', async () => {
+      const { message, sent } = await connectClient();
+      await message({ event: 'session.subscribe', data: { name: 'dev2' } });
+      expect(sent().map((m) => m.event)).toEqual(['session.error']);
+    });
+
+    it('session.created tetap memicu connect', async () => {
+      const { message, sent } = await connectClient();
+      connect.mockResolvedValue({ connected: true });
+      await message({ event: 'session.created', data: { name: 'dev1' } });
+      expect(connect).toHaveBeenCalledWith('s1');
+      expect(sent().map((m) => m.event)).toEqual([
+        'session.created',
+        'session.connected',
+      ]);
+    });
+
+    it('session.created tanpa data dibalas session.error', async () => {
+      const { message, sent } = await connectClient();
+      await message({ event: 'session.created' });
+      expect(sent().map((m) => m.event)).toEqual(['session.error']);
+    });
+  });
+
+  it('pesan melebihi batas diabaikan sampai jendela berikutnya', async () => {
+    const { message, sent } = await connectClient();
+    const count = (event: string) =>
+      sent().filter((m) => m.event === event).length;
+
+    for (let i = 0; i < 25; i++) await message({ event: 'session.subscribe' });
+    expect(count('session.subscribed')).toBe(20);
+    expect(count('session.error')).toBe(1);
+
+    await jest.advanceTimersByTimeAsync(10_000);
+    await message({ event: 'session.subscribe' });
+    expect(count('session.subscribed')).toBe(21);
   });
 });

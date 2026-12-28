@@ -5,7 +5,13 @@ import {
   SessionPayload,
 } from 'src/common/types/wabot-event.types';
 
-type EventPayloadMap = {
+/** Event internal: tidak masuk WABOT_EVENTS, jadi tidak dikirim ke klien/webhook */
+type InternalEventPayloadMap = {
+  /** webhook_secret diganti atau session dihapus paksa */
+  'session.access_revoked': { session_id: string };
+};
+
+type EventPayloadMap = InternalEventPayloadMap & {
   'session.created': SessionPayload;
   'session.connected': SessionPayload;
   'session.disconnected': SessionPayload;
@@ -21,19 +27,22 @@ type EventPayloadMap = {
 };
 
 export interface TypedWabot {
-  on<E extends WebhookEvent>(
+  on<E extends keyof EventPayloadMap>(
     event: E,
     listener: (payload: EventPayloadMap[E]) => void,
   ): this;
-  once<E extends WebhookEvent>(
+  once<E extends keyof EventPayloadMap>(
     event: E,
     listener: (payload: EventPayloadMap[E]) => void,
   ): this;
-  off<E extends WebhookEvent>(
+  off<E extends keyof EventPayloadMap>(
     event: E,
     listener: (payload: EventPayloadMap[E]) => void,
   ): this;
-  emit<E extends WebhookEvent>(event: E, payload: EventPayloadMap[E]): boolean;
+  emit<E extends keyof EventPayloadMap>(
+    event: E,
+    payload: EventPayloadMap[E],
+  ): boolean;
 }
 
 /**
