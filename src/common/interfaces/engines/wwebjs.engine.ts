@@ -25,6 +25,7 @@ import {
   SessionPayload,
 } from 'src/common/types/wabot-event.types';
 import { mapWwebjsStatusMessage } from 'src/common/utils/wwebjs.util';
+import { advanceMessageStatus } from 'src/common/utils/message-status.util';
 import { wabot } from 'src/common/events/wabot.events';
 
 @Injectable()
@@ -225,29 +226,12 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
       try {
         const newStatus = mapWwebjsStatusMessage(ack);
 
-        const data: Record<string, any> = {
-          status: newStatus,
-        };
-
-        if (newStatus === 'delivered') {
-          data.delivered_at = new Date();
-        } else if (newStatus === 'read') {
-          data.read_at = new Date();
-        }
-
-        await this.prisma.message.updateMany({
-          where: {
-            session_id: sessionId,
-            message_id: messageId,
-          },
-          data,
-        });
-        const message = await this.prisma.message.findFirst({
-          where: {
-            session_id: sessionId,
-            message_id: messageId,
-          },
-        });
+        const message = await advanceMessageStatus(
+          this.prisma,
+          sessionId,
+          messageId,
+          newStatus,
+        );
         if (!message) return;
 
         const session = await this.prisma.session.findUnique({

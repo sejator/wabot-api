@@ -24,6 +24,8 @@ describe('SessionsService', () => {
       upsert: jest.fn<AsyncFn>(),
     },
     authKey: { deleteMany: jest.fn<AsyncFn>() },
+    $queryRaw: jest.fn<AsyncFn>(),
+    $transaction: jest.fn<AsyncFn>(),
   };
   const engine = { connect: jest.fn<AsyncFn>(), stop: jest.fn<AsyncFn>() };
   const engines = { get: jest.fn(() => engine) };
@@ -31,6 +33,7 @@ describe('SessionsService', () => {
   beforeEach(async () => {
     jest.resetAllMocks();
     engines.get.mockReturnValue(engine);
+    prisma.$transaction.mockImplementation((run: AsyncFn) => run(prisma));
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -117,6 +120,64 @@ describe('SessionsService', () => {
     });
   });
 
+  describe('merge attributes', () => {
+    // kuota sudah terpotong di antara pembacaan awal dan penguncian baris
+    const stale = { quota: 10, webhook_secret: 'lama' };
+    const locked = { quota: 7, webhook_secret: 'lama' };
+    const row = {
+      id: 's1',
+      name: 'satu',
+      attributes: locked,
+      created_at: new Date(0),
+      updated_at: new Date(1),
+    };
+    const attributes = { message_delay: 2 };
+
+    beforeEach(() => {
+      prisma.session.findUnique.mockResolvedValue({
+        ...row,
+        attributes: stale,
+      });
+      prisma.$queryRaw.mockResolvedValue([{ attributes: locked }]);
+      prisma.session.update.mockResolvedValue(row);
+      prisma.session.upsert.mockResolvedValue(row);
+    });
+
+    it('update memakai kuota dari baris yang dikunci', async () => {
+      await service.update('s1', { attributes });
+
+      expect((prisma.$queryRaw.mock.calls[0][0] as string[]).join('')).toMatch(
+        /FOR UPDATE/,
+      );
+      expect(prisma.session.update).toHaveBeenCalledWith({
+        where: { id: 's1' },
+        data: { engine: undefined, attributes: { ...locked, ...attributes } },
+      });
+    });
+
+    it('create pada session lama memakai kuota dari baris yang dikunci', async () => {
+      await service.create({ name: 'satu', engine: 'baileys', attributes });
+
+      const [{ update }] = prisma.session.upsert.mock.calls[0] as [
+        { update: unknown },
+      ];
+      expect(update).toEqual({
+        engine: 'baileys',
+        attributes: { ...locked, ...attributes },
+      });
+    });
+
+    it('create session baru membuat webhook_secret', async () => {
+      prisma.$queryRaw.mockResolvedValue([]);
+      await service.create({ name: 'satu', engine: 'baileys' });
+
+      const [{ create }] = prisma.session.upsert.mock.calls[0] as [
+        { create: { attributes: { webhook_secret?: string } } },
+      ];
+      expect(create.attributes.webhook_secret).toBeTruthy();
+    });
+  });
+
   describe('pencabutan akses WebSocket', () => {
     const revoked = jest.fn();
     const row = {
@@ -130,6 +191,7 @@ describe('SessionsService', () => {
     beforeEach(() => {
       wabot.on('session.access_revoked', revoked);
       prisma.session.findUnique.mockResolvedValue(row);
+      prisma.$queryRaw.mockResolvedValue([{ attributes: row.attributes }]);
       prisma.session.update.mockResolvedValue(row);
       prisma.session.upsert.mockResolvedValue(row);
     });

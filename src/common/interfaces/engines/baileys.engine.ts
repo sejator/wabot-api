@@ -27,6 +27,7 @@ import {
   destroyAllListeners,
   mapBaileysStatusMessage,
 } from 'src/common/utils/baileys.util';
+import { advanceMessageStatus } from 'src/common/utils/message-status.util';
 import { ConnectorRegistry } from './connector-registry.service';
 import { pino } from 'pino';
 import { WebhookService } from 'src/modules/webhook/webhook.service';
@@ -552,36 +553,19 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
       for (const { key, update } of events) {
         // Lewatkan jika tidak ada status atau ini adalah update polling (bukan status message biasa)
         if (update.status === undefined || update.pollUpdates) continue;
+        if (!key.id) continue;
 
         const newStatus = mapBaileysStatusMessage(
           update.status as proto.WebMessageInfo.Status,
         );
 
-        const data: Record<string, any> = {
-          status: newStatus,
-        };
-
-        if (newStatus === 'delivered') {
-          data.delivered_at = new Date();
-        } else if (newStatus === 'read') {
-          data.read_at = new Date();
-        }
-
         try {
-          await this.prisma.message.updateMany({
-            where: {
-              session_id: session.id,
-              message_id: key.id,
-            },
-            data,
-          });
-
-          const message = await this.prisma.message.findFirst({
-            where: {
-              session_id: session.id,
-              message_id: key.id!,
-            },
-          });
+          const message = await advanceMessageStatus(
+            this.prisma,
+            session.id,
+            key.id,
+            newStatus,
+          );
           if (!message) continue;
 
           const payload = {

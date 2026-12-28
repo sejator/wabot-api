@@ -111,6 +111,7 @@ export function mapBaileysStatusMessage(
     case proto.WebMessageInfo.Status.DELIVERY_ACK:
       return 'delivered';
     case proto.WebMessageInfo.Status.READ:
+    case proto.WebMessageInfo.Status.PLAYED:
       return 'read';
     default:
       return 'failed';
