@@ -51,6 +51,7 @@ model Message {
   updated_at    DateTime  @updatedAt
 
   @@index([session_id, message_id])
+  @@index([session_id, created_at])
   @@map("messages")
 }
 
@@ -72,8 +73,6 @@ model AuthKey {
   created_at DateTime @default(now())
 
   @@unique([session_id, category, key_id])
-  @@index([session_id, category])
-  @@index([session_id, category, key_id])
   @@map("auth_keys")
 }
 
