@@ -1,26 +1,32 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
 import { generateRandomToken } from 'src/common/utils/crypto.util';
 
-/** API key admin. Kalau WABOT_API_KEY tidak diset, digenerate acak + dicatat ke log saat startup. */
+/**
+ * API key admin. Wajib diset di production; di luar itu key acak digenerate
+ * tanpa dicatat ke log.
+ */
 @Injectable()
-export class AdminKeyService implements OnModuleInit {
+export class AdminKeyService {
   private readonly logger = new FileLoggerService(AdminKeyService.name);
-  private key: string;
+  private readonly key: string;
 
-  onModuleInit() {
+  // Di constructor, bukan onModuleInit, supaya startup gagal sebelum module
+  // lain sempat menyambungkan session.
+  constructor() {
     const configured = process.env.WABOT_API_KEY;
-    if (configured) {
+    if (configured?.trim()) {
       this.key = configured;
       return;
     }
 
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('WABOT_API_KEY wajib diset di production');
+    }
+
     this.key = generateRandomToken();
     this.logger.warn(
-      `WABOT_API_KEY tidak diset — API key admin di-generate otomatis: ${this.key}`,
-    );
-    this.logger.warn(
-      'Key ini hanya berlaku sampai proses restart. Set WABOT_API_KEY di .env untuk key permanen.',
+      'WABOT_API_KEY tidak diset, API key admin digenerate acak dan tidak ditampilkan. Set WABOT_API_KEY di .env untuk memakai endpoint admin.',
     );
   }
 

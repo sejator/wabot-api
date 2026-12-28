@@ -226,7 +226,8 @@ Selama klien WebSocket belum diperbarui, Anda bisa sementara mengisi `WS_AUTH_RE
 ## 7. Verifikasi setelah deploy
 
 - [ ] `GET /health` → `200`.
-- [ ] Log saat start tidak berisi `WABOT_API_KEY tidak diset` atau `AUTH_STATE_ENCRYPTION_KEY tidak diset`.
+- [ ] Aplikasi berhasil start. Tanpa `WABOT_API_KEY`, aplikasi gagal start di production.
+- [ ] Log saat start tidak berisi `AUTH_STATE_ENCRYPTION_KEY tidak diset`.
 - [ ] `GET /sessions` dengan admin key menampilkan semua session lama dengan `connected: true` (tunggu beberapa detik setelah start — session disambungkan ulang bertahap).
 - [ ] Kirim pesan uji: `POST /send/message` dengan `api_key` session → berhasil, kuota berkurang 1.
 - [ ] _Webhook_ `message.updated` dan `message.incoming` diterima aplikasi Anda dengan _signature_ valid.

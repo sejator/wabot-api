@@ -209,8 +209,9 @@ dan lifecycle session. Event dibedakan lewat header `X-Webhook-Event` & field
 - Auth pakai header `X-Api-Key` (bukan `Authorization: Bearer`, tidak
   ada IP allowlist), diterapkan global lewat `AuthMiddleware` di semua route
   kecuali `/health` (`app.module.ts` → `consumer.apply(AuthMiddleware)`).
-  Dua jenis key: admin key global (`AdminKeyService`, dari `WABOT_API_KEY`
-  atau auto-generate+log kalau kosong) untuk manajemen session, dan
+  Dua jenis key: admin key global (`AdminKeyService`, dari `WABOT_API_KEY`,
+  wajib di production; di luar itu digenerate acak tanpa dicatat ke log)
+  untuk manajemen session, dan
   `sessions.api_key` per-session untuk controller yang ditandai
   `@SessionScoped()` (lihat `src/auth/session-scoped.decorator.ts`) — saat ini
   `/send/*`, `/chats/*`, `/contacts`, `/groups/*` (dibatasi hanya untuk
