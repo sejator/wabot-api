@@ -789,7 +789,8 @@
                 "send",
                 "message-multiple"
               ]
-            }
+            },
+            "description": "Kirim teks ke 1-100 penerima. Pesan dikirim berurutan per session dengan jeda `message_delay`.\n\nResponse selalu 201 dengan hasil per item sesuai urutan request. Periksa `success` pada setiap item, dan kirim ulang hanya item yang gagal. `success: true` berarti pesan masuk antrean; status akhirnya dikirim lewat webhook `message.updated`."
           },
           "response": [
             {
@@ -853,7 +854,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n    \"success\": true,\n    \"code\": 201,\n    \"data\": [\n        {\n            \"id\": \"db0ea5c1-bddb-40b9-804d-ae5f1b749665\",\n            \"session_id\": \"f223006b-66fb-41b5-9d3b-1107d3f76203\",\n            \"to\": \"628129xxx\",\n            \"direction\": \"outgoing\",\n            \"status\": \"pending\",\n            \"created_at\": \"2025-10-22T23:14:05.950Z\",\n            \"updated_at\": \"2025-10-22T23:14:05.950Z\"\n        },\n        {\n            \"id\": \"b1c2093c-49a3-49bc-959a-05e8dd970b1f\",\n            \"session_id\": \"f223006b-66fb-41b5-9d3b-1107d3f76203\",\n            \"to\": \"628574xxx\",\n            \"direction\": \"outgoing\",\n            \"status\": \"pending\",\n            \"created_at\": \"2025-10-22T23:14:05.966Z\",\n            \"updated_at\": \"2025-10-22T23:14:05.966Z\"\n        },\n        {\n            \"id\": \"e68826d2-2758-4194-baee-d8c44dcd1878\",\n            \"session_id\": \"f223006b-66fb-41b5-9d3b-1107d3f76203\",\n            \"to\": \"62852xxxx\",\n            \"direction\": \"outgoing\",\n            \"status\": \"pending\",\n            \"created_at\": \"2025-10-22T23:14:05.972Z\",\n            \"updated_at\": \"2025-10-22T23:14:05.972Z\"\n        }\n    ]\n}"
+              "body": "{\n    \"success\": true,\n    \"code\": 201,\n    \"data\": [\n        {\n            \"success\": true,\n            \"id\": \"db0ea5c1-bddb-40b9-804d-ae5f1b749665\",\n            \"session_id\": \"f223006b-66fb-41b5-9d3b-1107d3f76203\",\n            \"to\": \"628129xxx\",\n            \"direction\": \"outgoing\",\n            \"status\": \"pending\",\n            \"created_at\": \"2025-10-22T23:14:05.950Z\",\n            \"updated_at\": \"2025-10-22T23:14:05.950Z\"\n        },\n        {\n            \"success\": true,\n            \"id\": \"b1c2093c-49a3-49bc-959a-05e8dd970b1f\",\n            \"session_id\": \"f223006b-66fb-41b5-9d3b-1107d3f76203\",\n            \"to\": \"628574xxx\",\n            \"direction\": \"outgoing\",\n            \"status\": \"pending\",\n            \"created_at\": \"2025-10-22T23:14:05.966Z\",\n            \"updated_at\": \"2025-10-22T23:14:05.966Z\"\n        },\n        {\n            \"success\": false,\n            \"session_id\": \"f223006b-66fb-41b5-9d3b-1107d3f76203\",\n            \"phone\": \"62852xxxx\",\n            \"code\": 404,\n            \"message\": \"Nomor tidak terdaftar di WhatsApp : 62852xxxx\"\n        }\n    ]\n}"
             },
             {
               "name": "success",
