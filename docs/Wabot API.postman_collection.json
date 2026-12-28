@@ -288,9 +288,73 @@
                 "{{id}}",
                 "qr"
               ]
-            }
+            },
+            "description": "Mengambil QR terakhir yang dibuat untuk session. Panggil _endpoint_ connect terlebih dahulu.\n\n`timeout` adalah sisa masa berlaku QR dalam detik. Selama session menyambung ulang dan belum ada QR, respons berupa 404. Respons 400 berarti session sudah tersambung.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key. API key session tidak dapat dipakai.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key. |\n| `id` | path | string (UUID) | ya | ID session. |"
           },
-          "response": []
+          "response": [
+            {
+              "name": "400 Session sudah tersambung",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/sessions/{{id}}/qr",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "sessions",
+                    "{{id}}",
+                    "qr"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 400,\n    \"message\": \"Session sudah terhubung, QR tidak tersedia\"\n}"
+            },
+            {
+              "name": "404 QR belum tersedia",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/sessions/{{id}}/qr",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "sessions",
+                    "{{id}}",
+                    "qr"
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 404,\n    \"message\": \"QR belum tersedia, panggil endpoint connect terlebih dahulu\"\n}"
+            }
+          ]
         },
         {
           "name": "ws token",
@@ -339,9 +403,42 @@
                 "{{id}}",
                 "status"
               ]
-            }
+            },
+            "description": "Mengambil status koneksi session tanpa memicu penyambungan baru.\n\nNilai `connected` menunjukkan koneksi saat ini, jadi bernilai `false` selama session menyambung ulang.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key. API key session tidak dapat dipakai.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key. |\n| `id` | path | string (UUID) | ya | ID session. |"
           },
-          "response": []
+          "response": [
+            {
+              "name": "200 Berhasil",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/sessions/{{id}}/status",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "sessions",
+                    "{{id}}",
+                    "status"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": true,\n    \"code\": 200,\n    \"data\": {\n        \"session_id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"engine\": \"baileys\",\n        \"connected\": true\n    }\n}"
+            }
+          ]
         },
         {
           "name": "find",
@@ -364,7 +461,8 @@
                   "value": "XXX"
                 }
               ]
-            }
+            },
+            "description": "Mengambil data satu session berdasarkan nama.\n\nNilai `connected` menunjukkan koneksi saat ini, jadi bernilai `false` selama session menyambung ulang.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key. API key session tidak dapat dipakai.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key. |\n| `name` | query | string | ya | Nama session. Jika kosong, respons berisi semua session. |"
           },
           "response": [
             {
@@ -443,7 +541,8 @@
               "path": [
                 "sessions"
               ]
-            }
+            },
+            "description": "Mengambil semua session, diurutkan dari yang terbaru.\n\nNilai `connected` menunjukkan koneksi saat ini, jadi bernilai `false` selama session menyambung ulang.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key. API key session tidak dapat dipakai.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key. |"
           },
           "response": []
         },
@@ -672,9 +771,71 @@
                 "sessions",
                 "{{id}}"
               ]
-            }
+            },
+            "description": "Menghentikan session dan mengeluarkannya dari WhatsApp. Session yang masih menunggu pemindaian QR atau sedang menyambung ulang juga dihentikan.\n\nData session tetap tersimpan, tetapi data autentikasinya dihapus sehingga QR harus dipindai ulang untuk menghubungkannya kembali. Jika session sedang tidak tersambung saat dihentikan, perangkat mungkin masih tampil di daftar perangkat tertaut WhatsApp. Hapus perangkat itu lewat ponsel.\n\nEvent `session.disconnected` dikirim lewat WebSocket dan _webhook_ hanya jika ada koneksi atau penyambungan yang dihentikan.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key. API key session tidak dapat dipakai.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key. |\n| `id` | path | string (UUID) | ya | ID session. |"
           },
-          "response": []
+          "response": [
+            {
+              "name": "200 Berhasil",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/sessions/{{id}}",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "sessions",
+                    "{{id}}"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": true,\n    \"code\": 200,\n    \"data\": {}\n}"
+            },
+            {
+              "name": "409 Session dipegang instance lain",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/sessions/{{id}}",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "sessions",
+                    "{{id}}"
+                  ]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 409,\n    \"message\": \"Session sedang dipegang instance lain\"\n}"
+            }
+          ]
         },
         {
           "name": "destroy memory",

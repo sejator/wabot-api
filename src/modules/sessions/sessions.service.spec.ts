@@ -1,5 +1,5 @@
 import { jest } from '@jest/globals';
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { SessionsService } from './sessions.service';
 import { PrismaService } from 'src/prisma/prisma.service';
@@ -21,6 +21,7 @@ describe('SessionsService', () => {
   const prisma = {
     session: {
       findMany: jest.fn<AsyncFn>(),
+      findFirst: jest.fn<AsyncFn>(),
       findUnique: jest.fn<AsyncFn>(),
       update: jest.fn<AsyncFn>(),
       upsert: jest.fn<AsyncFn>(),
@@ -37,6 +38,7 @@ describe('SessionsService', () => {
     assertNotHeldElsewhere: jest.fn<AsyncFn>(),
   };
   const engines = { get: jest.fn(() => engine) };
+  const qrCache = { get: jest.fn<AsyncFn>() };
 
   beforeEach(async () => {
     jest.resetAllMocks();
@@ -49,7 +51,7 @@ describe('SessionsService', () => {
         ConnectorRegistry,
         { provide: PrismaService, useValue: prisma },
         { provide: EngineManager, useValue: engines },
-        { provide: QrCacheService, useValue: {} },
+        { provide: QrCacheService, useValue: qrCache },
         { provide: SessionLeaseService, useValue: lease },
       ],
     }).compile();
@@ -92,6 +94,64 @@ describe('SessionsService', () => {
       lease.assertNotHeldElsewhere.mockRejectedValue(new ConflictException());
       await expect(status('baileys')).resolves.toBe(true);
       await expect(status('baileys', false)).resolves.toBe(false);
+    });
+  });
+
+  describe('connected selama reconnect (DB masih true)', () => {
+    const row = {
+      id: 's1',
+      name: 'satu',
+      engine: 'baileys',
+      connected: true,
+      auth_state: 'rahasia',
+      api_key: 'rahasia',
+      created_at: new Date(0),
+      updated_at: new Date(1),
+    };
+
+    beforeEach(() => {
+      prisma.session.findMany.mockResolvedValue([row]);
+      prisma.session.findFirst.mockResolvedValue(row);
+      prisma.session.findUnique.mockResolvedValue(row);
+      prisma.session.update.mockResolvedValue(row);
+      prisma.session.upsert.mockResolvedValue(row);
+      prisma.$queryRaw.mockResolvedValue([{ attributes: {} }]);
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      ['findAll', async () => (await service.findAll())[0]],
+      ['find', () => service.find('satu')],
+      ['create', () => service.create({ name: 'satu', engine: 'baileys' })],
+      ['update', () => service.update('s1', {})],
+    ])('%s: false tanpa membocorkan auth', async (_name, run) => {
+      const result = await run();
+      expect(result).toMatchObject({ id: 's1', connected: false });
+      expect(result).not.toHaveProperty('auth_state');
+      expect(result).not.toHaveProperty('api_key');
+    });
+
+    it('findAll: true jika dipegang instance lain', async () => {
+      lease.assertNotHeldElsewhere.mockRejectedValue(new ConflictException());
+      expect((await service.findAll())[0].connected).toBe(true);
+    });
+
+    it('getQr mengembalikan QR yang tersedia', async () => {
+      qrCache.get.mockResolvedValue({
+        qrCodeUrl: 'data:qr',
+        timeout: 57,
+        generatedAt: new Date(),
+      });
+      await expect(service.getQr('s1')).resolves.toMatchObject({
+        qrCodeUrl: 'data:qr',
+      });
+    });
+
+    it('getQr 400 jika benar-benar tersambung', async () => {
+      registry.register({
+        sessionId: 's1',
+        isConnected: () => true,
+      } as unknown as Connector);
+      await expect(service.getQr('s1')).rejects.toMatchObject({ status: 400 });
     });
   });
 
@@ -235,6 +295,40 @@ describe('SessionsService', () => {
       });
     });
 
+    it('atribut yang tidak dikirim (undefined) tidak menghapus nilai lama', async () => {
+      const partial = {
+        message_delay: 2,
+        quota: undefined,
+        webhook_url: undefined,
+        webhook_secret: undefined,
+      };
+      await service.update('s1', { attributes: partial });
+      await service.create({
+        name: 'satu',
+        engine: 'baileys',
+        attributes: partial,
+      });
+
+      const merged = { ...locked, message_delay: 2 };
+      const [updated] = prisma.session.update.mock.calls[0] as [
+        { data: { attributes: unknown } },
+      ];
+      const [upserted] = prisma.session.upsert.mock.calls[0] as [
+        { update: { attributes: unknown } },
+      ];
+      expect(updated.data.attributes).toStrictEqual(merged);
+      expect(upserted.update.attributes).toStrictEqual(merged);
+    });
+
+    it('quota null tetap menjadikan kuota tanpa batas', async () => {
+      await service.update('s1', { attributes: { quota: null } });
+
+      const [{ data }] = prisma.session.update.mock.calls[0] as [
+        { data: { attributes: unknown } },
+      ];
+      expect(data.attributes).toStrictEqual({ ...locked, quota: null });
+    });
+
     it('create session baru membuat webhook_secret', async () => {
       prisma.$queryRaw.mockResolvedValue([]);
       await service.create({ name: 'satu', engine: 'baileys' });
@@ -299,6 +393,67 @@ describe('SessionsService', () => {
       lease.assertNotHeldElsewhere.mockRejectedValue(new ConflictException());
 
       await expect(service.stop('s1')).rejects.toMatchObject({ status: 409 });
+      expect(engine.stop).not.toHaveBeenCalled();
+      expect(prisma.session.update).not.toHaveBeenCalled();
+    });
+
+    it.each(['baileys', 'wwebjs', 'wppconnect'])(
+      '%s yang menunggu QR (tanpa connector) ikut dihentikan',
+      async (name) => {
+        prisma.session.findUnique.mockResolvedValue({
+          engine: name,
+          connected: false,
+        });
+
+        await service.stop('s1');
+
+        expect(engines.get).toHaveBeenCalledWith(name);
+        expect(engine.stop).toHaveBeenCalledWith('s1');
+        expect(prisma.session.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it('pemilik lease tetap bisa menghentikan saat Redis mati', async () => {
+      prisma.session.findUnique.mockResolvedValue({
+        engine: 'baileys',
+        connected: false,
+      });
+      lease.isOwner.mockResolvedValue(true);
+      lease.assertNotHeldElsewhere.mockRejectedValue(
+        new ServiceUnavailableException(),
+      );
+
+      await service.stop('s1');
+
+      expect(engine.stop).toHaveBeenCalledWith('s1');
+    });
+
+    it('session tanpa koneksi yang masih connected di DB dibersihkan', async () => {
+      prisma.session.findUnique.mockResolvedValue({
+        engine: 'baileys',
+        connected: true,
+      });
+      prisma.session.update.mockImplementation(() => {
+        expect(lease.acquire).toHaveBeenCalledWith('s1');
+        expect(lease.release).not.toHaveBeenCalled();
+        expect(registry.isDeleting('s1')).toBe(true);
+        return Promise.resolve({});
+      });
+
+      await service.stop('s1');
+
+      expect(prisma.session.update).toHaveBeenCalledTimes(1);
+      expect(prisma.authKey.deleteMany).toHaveBeenCalledWith({
+        where: { session_id: 's1' },
+      });
+      expect(lease.release).toHaveBeenCalledWith('s1');
+      expect(registry.isDeleting('s1')).toBe(false);
+    });
+
+    it('session yang tidak ada diabaikan', async () => {
+      prisma.session.findUnique.mockResolvedValue(null);
+      await service.stop('s1');
+      expect(engine.stop).not.toHaveBeenCalled();
     });
 
     it('engine selain baileys tidak memeriksa lease', async () => {
