@@ -159,6 +159,7 @@ Catatan:
 
 - Kalau sebelumnya Anda memakai `WEBHOOK_URL_ADMIN` (_dashboard_ admin menerima semua _event_), isi URL itu sebagai `webhook_url` setiap session.
 - **`webhook_secret` wajib ada.** Session tanpa secret tidak akan mengirim _webhook_ (tercatat di log). Session yang dulu bergantung pada `default_secret` harus diisi secret baru, dan aplikasi penerima harus memakai secret yang sama.
+- **`webhook_secret` minimal 32 karakter** saat dikirim lewat `POST /sessions` atau `PUT /sessions/{id}`; yang lebih pendek (termasuk _string_ kosong) ditolak dengan `400`. Secret lama yang lebih pendek tetap berfungsi selama _field_ ini tidak dikirim ulang.
 - Tanda tangan (_signature_) tetap HMAC-SHA256 dari isi mentah (_raw body_) `{"data": <payload>}` di header `X-Webhook-Signature`. Verifikasi terhadap _raw body_ yang diterima, **bukan** hasil `json_encode` ulang.
 - _Webhook_ yang gagal 3 kali masuk ke `GET /webhooks/failed` dan bisa dikirim ulang dengan `POST /webhooks/failed/{id}/retry`.
 - Setelah dipindahkan, _field_ lama bisa dibiarkan (diabaikan) atau dihapus.
@@ -216,6 +217,7 @@ wss://<host>/ws?token=<TOKEN>&clientId=<nama session>
 
 - Token dibuat lewat `POST /sessions/{id}/ws-token` (admin key) atau ditandatangani sendiri memakai `webhook_secret`. Detail format dan contoh PHP ada di [WEBSOCKET.md](WEBSOCKET.md).
 - Token salah/kedaluwarsa → koneksi ditutup dengan kode `1008`. Minta token baru lalu sambungkan ulang.
+- Maksimal 20 koneksi aktif per session; kelebihannya ditutup dengan kode `1008`.
 - Session harus sudah dibuat lewat `POST /sessions`; _event_ `session.created` dari klien tidak lagi membuat session baru.
 - _Event_ baru: `message.incoming` dan `message.updated` (_payload_ sama dengan _webhook_).
 

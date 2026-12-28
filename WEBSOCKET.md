@@ -20,6 +20,8 @@ wss://<host>/ws?token=<TOKEN>&clientId=<nama-session>
 - Setelah ditutup, minta token baru, sambungkan ulang, lalu subscribe lagi.
 - Maksimal 20 pesan per 10 detik per koneksi. Kelebihannya diabaikan dan
   dibalas satu `session.error`.
+- Maksimal 20 koneksi aktif per session. Kelebihannya ditutup dengan code
+  `1008` (`Too many connections`).
 - Mode lama tanpa token bisa diaktifkan sementara dengan
   `WS_AUTH_REQUIRED=false` (tidak disarankan di production).
 
@@ -42,7 +44,7 @@ token = base64url(JSON {"name": <nama session>, "exp": <unix detik>}) + "." +
         hex(HMAC-SHA256(webhook_secret, <bagian pertama>))
 ```
 
-`exp` maksimal 24 jam dari sekarang. Contoh PHP:
+`exp` maksimal 24 jam dari sekarang, dan nama session maksimal 255 karakter. Contoh PHP:
 
 ```php
 $claims = rtrim(strtr(base64_encode(json_encode([

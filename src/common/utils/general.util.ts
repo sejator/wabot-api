@@ -116,6 +116,17 @@ export function stringifyError(err: unknown): string {
 }
 
 /**
+ * Menyiapkan teks dari luar untuk dicatat ke log: karakter kontrol dan format
+ * (termasuk baris baru) diganti spasi, lalu dipotong.
+ * @param value Teks yang akan dicatat
+ * @param maxLength Panjang maksimal hasil
+ */
+export function sanitizeForLog(value: string, maxLength = 100): string {
+  const clean = value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ');
+  return clean.length > maxLength ? `${clean.slice(0, maxLength)}...` : clean;
+}
+
+/**
  * Menghapus entitas HTML dari teks.
  * @param text Teks yang mungkin mengandung entitas HTML
  * @returns Teks tanpa entitas HTML

@@ -5,6 +5,7 @@ import {
   ValidateNested,
   IsInt,
   Min,
+  MinLength,
   IsUrl,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -31,6 +32,8 @@ class SessionAttributesDto {
 
   @IsOptional()
   @IsString({ message: 'webhook_secret harus berupa string' })
+  // juga menandatangani token WS, jadi harus tahan ditebak secara offline
+  @MinLength(32, { message: 'webhook_secret minimal 32 karakter' })
   webhook_secret?: string;
 
   @IsOptional()

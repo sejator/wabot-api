@@ -3,6 +3,8 @@ import * as crypto from 'crypto';
 /** Batas masa berlaku token WebSocket (detik) */
 export const WS_TOKEN_MAX_TTL = 24 * 60 * 60;
 export const WS_TOKEN_DEFAULT_TTL = 60 * 60;
+/** Batas panjang nama session di dalam token */
+export const WS_TOKEN_MAX_NAME = 255;
 
 export interface WsTokenClaims {
   /** nama session (sama dengan clientId WebSocket) */
@@ -31,10 +33,14 @@ export function signWsToken(
   return { token: `${claims}.${sign(claims, secret)}`, expires_at: exp };
 }
 
-/** Baca klaim tanpa verifikasi — hanya untuk mencari session & secret-nya */
+/**
+ * Baca klaim tanpa verifikasi signature — hanya untuk mencari session &
+ * secret-nya. Format dan masa berlaku dicek di sini supaya token yang pasti
+ * ditolak tidak memicu query DB.
+ */
 export function decodeWsToken(token: string): WsTokenClaims | null {
-  const [claims] = token.split('.');
-  if (!claims) return null;
+  const [claims, signature] = token.split('.');
+  if (!claims || !/^[0-9a-f]{64}$/i.test(signature ?? '')) return null;
   try {
     const parsed = JSON.parse(
       Buffer.from(claims, 'base64url').toString('utf8'),
@@ -42,6 +48,11 @@ export function decodeWsToken(token: string): WsTokenClaims | null {
     if (typeof parsed.name !== 'string' || typeof parsed.exp !== 'number') {
       return null;
     }
+    if (!parsed.name || parsed.name.length > WS_TOKEN_MAX_NAME) return null;
+
+    const now = Math.floor(Date.now() / 1000);
+    if (parsed.exp <= now || parsed.exp - now > WS_TOKEN_MAX_TTL) return null;
+
     return { name: parsed.name, exp: parsed.exp };
   } catch {
     return null;
@@ -65,11 +76,5 @@ export function verifyWsToken(
     return null;
   }
 
-  const decoded = decodeWsToken(token);
-  if (!decoded) return null;
-
-  const now = Math.floor(Date.now() / 1000);
-  if (decoded.exp <= now || decoded.exp - now > WS_TOKEN_MAX_TTL) return null;
-
-  return decoded;
+  return decodeWsToken(token);
 }
