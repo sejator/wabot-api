@@ -89,14 +89,31 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
     });
     if (!session) throw new NotFoundException('Session not found');
 
-    const connector = this.connectorRegistry.get(session_id);
-
     return {
       session_id: session.id,
       name: session.name,
       engine: session.engine,
-      connected: connector ? connector.isConnected() : session.connected,
+      connected: await this.isConnected(session),
     };
+  }
+
+  /**
+   * Nilai `connected` di DB tetap true selama reconnect, jadi hanya dipakai
+   * kalau koneksinya mungkin ada di instance lain (khusus Baileys).
+   */
+  private async isConnected(session: Session): Promise<boolean> {
+    if (this.connectorRegistry.get(session.id)) return true;
+    if (!session.connected || (session.engine ?? 'baileys') !== 'baileys') {
+      return false;
+    }
+
+    try {
+      await this.lease.assertNotHeldElsewhere(session.id);
+      return false;
+    } catch {
+      // dipegang instance lain, atau Redis tidak bisa dicek
+      return session.connected;
+    }
   }
 
   /** Ambil QR code terakhir untuk session lewat REST (tanpa WebSocket) */

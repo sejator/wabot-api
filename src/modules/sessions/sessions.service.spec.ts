@@ -62,6 +62,39 @@ describe('SessionsService', () => {
     expect(service).toBeDefined();
   });
 
+  describe('status', () => {
+    const status = async (engineName: string, connected = true) => {
+      prisma.session.findUnique.mockResolvedValue({
+        id: 's1',
+        name: 'satu',
+        engine: engineName,
+        connected,
+      });
+      return (await service.status('s1')).connected;
+    };
+
+    it('connector aktif: true', async () => {
+      registry.register({
+        sessionId: 's1',
+        isConnected: () => true,
+      } as unknown as Connector);
+      await expect(status('baileys')).resolves.toBe(true);
+    });
+
+    it.each(['baileys', 'wwebjs', 'wppconnect'])(
+      '%s tanpa connector: false walau DB masih true',
+      async (name) => {
+        await expect(status(name)).resolves.toBe(false);
+      },
+    );
+
+    it('baileys dipegang instance lain: ikut nilai DB', async () => {
+      lease.assertNotHeldElsewhere.mockRejectedValue(new ConflictException());
+      await expect(status('baileys')).resolves.toBe(true);
+      await expect(status('baileys', false)).resolves.toBe(false);
+    });
+  });
+
   describe('reconnect saat startup', () => {
     const s1 = { id: 's1', name: 'satu', engine: 'baileys' };
     const s2 = { id: 's2', name: 'dua', engine: 'baileys' };
