@@ -785,7 +785,8 @@
                 "send",
                 "image"
               ]
-            }
+            },
+            "description": "Mengirim gambar dari sebuah URL ke nomor atau grup WhatsApp. Setiap pengiriman memotong satu kuota jika session dibatasi kuota.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key atau API key milik session tersebut.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key atau API key milik session yang dipakai. |\n| `session_id` | body | string (UUID) | ya | ID session pengirim. |\n| `phone` | body | string | ya | Nomor WhatsApp tujuan, atau ID grup jika `isGroup` bernilai `true`. |\n| `image` | body | string (URL) | ya | URL gambar. Harus diawali `http://` atau `https://` dan dapat diakses dari internet. |\n| `caption` | body | string | opsional | Teks yang menyertai media. |\n| `isGroup` | body | boolean | opsional | Isi `true` untuk mengirim ke grup. Nilai bawaan `false`. |\n\n**Ketentuan URL media**\n\n- URL tanpa `http://` atau `https://` ditolak dengan 400.\n- Alamat jaringan internal ditolak, termasuk jika dicapai lewat pengalihan (_redirect_). Admin server dapat mengizinkan host tertentu lewat `MEDIA_ALLOWED_HOSTS`.\n- Ukuran file maksimal 64 MB (`MEDIA_MAX_SIZE_MB`) dan waktu unduh maksimal 60 detik (`MEDIA_DOWNLOAD_TIMEOUT`). Kedua nilai bawaan ini dapat diubah oleh admin server.\n\nFile diunduh setelah respons dikirim. Karena itu, respons 201 dengan status `pending` belum berarti media terkirim. Jika unduhan gagal, status pesan menjadi `failed`, kuota dikembalikan, dan alasannya dikirim lewat _webhook_ `message.updated` pada field `error_message`."
           },
           "response": [
             {
@@ -850,6 +851,45 @@
               ],
               "cookie": [],
               "body": "{\n    \"success\": true,\n    \"code\": 201,\n    \"data\": {\n        \"id\": \"9cab432f-64b5-423d-b28e-0916eb7211d9\",\n        \"session_id\": \"f223006b-66fb-41b5-9d3b-1107d3f76203\",\n        \"to\": \"628129xxxx\",\n        \"direction\": \"outgoing\",\n        \"status\": \"pending\",\n        \"created_at\": \"2025-10-22T23:19:25.411Z\",\n        \"updated_at\": \"2025-10-22T23:19:25.411Z\"\n    }\n}"
+            },
+            {
+              "name": "400 URL media tidak valid",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"session_id\": \"{{id}}\",\n    \"phone\": \"{{phone}}\",\n    \"image\": \"contoh.com/file-image\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/send/image",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "send",
+                    "image"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 400,\n    \"message\": [\n        \"image must be a URL address\"\n    ]\n}"
             }
           ]
         },
@@ -878,7 +918,8 @@
                 "send",
                 "video"
               ]
-            }
+            },
+            "description": "Mengirim video dari sebuah URL ke nomor atau grup WhatsApp. Setiap pengiriman memotong satu kuota jika session dibatasi kuota.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key atau API key milik session tersebut.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key atau API key milik session yang dipakai. |\n| `session_id` | body | string (UUID) | ya | ID session pengirim. |\n| `phone` | body | string | ya | Nomor WhatsApp tujuan, atau ID grup jika `isGroup` bernilai `true`. |\n| `video` | body | string (URL) | ya | URL video. Harus diawali `http://` atau `https://` dan dapat diakses dari internet. |\n| `caption` | body | string | opsional | Teks yang menyertai media. |\n| `isGroup` | body | boolean | opsional | Isi `true` untuk mengirim ke grup. Nilai bawaan `false`. |\n\n**Ketentuan URL media**\n\n- URL tanpa `http://` atau `https://` ditolak dengan 400.\n- Alamat jaringan internal ditolak, termasuk jika dicapai lewat pengalihan (_redirect_). Admin server dapat mengizinkan host tertentu lewat `MEDIA_ALLOWED_HOSTS`.\n- Ukuran file maksimal 64 MB (`MEDIA_MAX_SIZE_MB`) dan waktu unduh maksimal 60 detik (`MEDIA_DOWNLOAD_TIMEOUT`). Kedua nilai bawaan ini dapat diubah oleh admin server.\n\nFile diunduh setelah respons dikirim. Karena itu, respons 201 dengan status `pending` belum berarti media terkirim. Jika unduhan gagal, status pesan menjadi `failed`, kuota dikembalikan, dan alasannya dikirim lewat _webhook_ `message.updated` pada field `error_message`."
           },
           "response": [
             {
@@ -943,6 +984,45 @@
               ],
               "cookie": [],
               "body": "{\n    \"success\": true,\n    \"code\": 201,\n    \"data\": {\n        \"id\": \"584e90e2-305b-4fec-be95-b375d52130fd\",\n        \"session_id\": \"f223006b-66fb-41b5-9d3b-1107d3f76203\",\n        \"to\": \"628129xxxx\",\n        \"direction\": \"outgoing\",\n        \"status\": \"pending\",\n        \"created_at\": \"2025-10-22T23:21:49.967Z\",\n        \"updated_at\": \"2025-10-22T23:21:49.967Z\"\n    }\n}"
+            },
+            {
+              "name": "400 URL media tidak valid",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"session_id\": \"{{id}}\",\n    \"phone\": \"{{phone}}\",\n    \"video\": \"contoh.com/file-video\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/send/video",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "send",
+                    "video"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 400,\n    \"message\": [\n        \"video must be a URL address\"\n    ]\n}"
             }
           ]
         },
@@ -971,7 +1051,8 @@
                 "send",
                 "document"
               ]
-            }
+            },
+            "description": "Mengirim dokumen dari sebuah URL ke nomor atau grup WhatsApp. Setiap pengiriman memotong satu kuota jika session dibatasi kuota.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key atau API key milik session tersebut.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key atau API key milik session yang dipakai. |\n| `session_id` | body | string (UUID) | ya | ID session pengirim. |\n| `phone` | body | string | ya | Nomor WhatsApp tujuan, atau ID grup jika `isGroup` bernilai `true`. |\n| `document` | body | string (URL) | ya | URL dokumen. Harus diawali `http://` atau `https://` dan dapat diakses dari internet. |\n| `filename` | body | string | opsional | Nama file yang tampil di WhatsApp. Sertakan ekstensinya, misalnya `tagihan.pdf`. |\n| `caption` | body | string | opsional | Teks yang menyertai media. |\n| `isGroup` | body | boolean | opsional | Isi `true` untuk mengirim ke grup. Nilai bawaan `false`. |\n\n**Ketentuan URL media**\n\n- URL tanpa `http://` atau `https://` ditolak dengan 400.\n- Alamat jaringan internal ditolak, termasuk jika dicapai lewat pengalihan (_redirect_). Admin server dapat mengizinkan host tertentu lewat `MEDIA_ALLOWED_HOSTS`.\n- Ukuran file maksimal 64 MB (`MEDIA_MAX_SIZE_MB`) dan waktu unduh maksimal 60 detik (`MEDIA_DOWNLOAD_TIMEOUT`). Kedua nilai bawaan ini dapat diubah oleh admin server.\n\nFile diunduh setelah respons dikirim. Karena itu, respons 201 dengan status `pending` belum berarti media terkirim. Jika unduhan gagal, status pesan menjadi `failed`, kuota dikembalikan, dan alasannya dikirim lewat _webhook_ `message.updated` pada field `error_message`."
           },
           "response": [
             {
@@ -1036,6 +1117,45 @@
               ],
               "cookie": [],
               "body": "{\n    \"success\": true,\n    \"code\": 201,\n    \"data\": {\n        \"id\": \"22e05d42-ee9b-4112-9839-6a965326f29b\",\n        \"session_id\": \"f223006b-66fb-41b5-9d3b-1107d3f76203\",\n        \"to\": \"628129xxxx\",\n        \"direction\": \"outgoing\",\n        \"status\": \"pending\",\n        \"created_at\": \"2025-10-22T23:22:10.349Z\",\n        \"updated_at\": \"2025-10-22T23:22:10.349Z\"\n    }\n}"
+            },
+            {
+              "name": "400 URL media tidak valid",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"session_id\": \"{{id}}\",\n    \"phone\": \"{{phone}}\",\n    \"document\": \"contoh.com/file-document\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/send/document",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "send",
+                    "document"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 400,\n    \"message\": [\n        \"document must be a URL address\"\n    ]\n}"
             }
           ]
         },
@@ -1122,9 +1242,50 @@
                 "send",
                 "sticker"
               ]
-            }
+            },
+            "description": "Mengirim stiker dari sebuah URL ke nomor atau grup WhatsApp. Setiap pengiriman memotong satu kuota jika session dibatasi kuota.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key atau API key milik session tersebut.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key atau API key milik session yang dipakai. |\n| `session_id` | body | string (UUID) | ya | ID session pengirim. |\n| `phone` | body | string | ya | Nomor WhatsApp tujuan, atau ID grup jika `isGroup` bernilai `true`. |\n| `sticker` | body | string (URL) | ya | URL stiker. Harus diawali `http://` atau `https://` dan dapat diakses dari internet. |\n| `isGroup` | body | boolean | opsional | Isi `true` untuk mengirim ke grup. Nilai bawaan `false`. |\n\n**Ketentuan URL media**\n\n- URL tanpa `http://` atau `https://` ditolak dengan 400.\n- Alamat jaringan internal ditolak, termasuk jika dicapai lewat pengalihan (_redirect_). Admin server dapat mengizinkan host tertentu lewat `MEDIA_ALLOWED_HOSTS`.\n- Ukuran file maksimal 64 MB (`MEDIA_MAX_SIZE_MB`) dan waktu unduh maksimal 60 detik (`MEDIA_DOWNLOAD_TIMEOUT`). Kedua nilai bawaan ini dapat diubah oleh admin server.\n\nFile diunduh setelah respons dikirim. Karena itu, respons 201 dengan status `pending` belum berarti media terkirim. Jika unduhan gagal, status pesan menjadi `failed`, kuota dikembalikan, dan alasannya dikirim lewat _webhook_ `message.updated` pada field `error_message`."
           },
-          "response": []
+          "response": [
+            {
+              "name": "400 URL media tidak valid",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"session_id\": \"{{id}}\",\n    \"phone\": \"{{phone}}\",\n    \"sticker\": \"contoh.com/file-sticker\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/send/sticker",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "send",
+                    "sticker"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 400,\n    \"message\": [\n        \"sticker must be a URL address\"\n    ]\n}"
+            }
+          ]
         },
         {
           "name": "check-number",
