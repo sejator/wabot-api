@@ -1,7 +1,12 @@
 import { IEngine } from './engine.interface';
 import { AbstractEngine } from './abstract-engine';
 import { Session } from 'generated/prisma';
-import { Inject, Optional } from '@nestjs/common';
+import {
+  ConflictException,
+  Inject,
+  OnModuleDestroy,
+  Optional,
+} from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import type Redlock from 'redlock';
 import { REDIS_CLIENT, REDLOCK } from 'src/modules/redis/redis.module';
@@ -29,6 +34,7 @@ import {
 } from 'src/common/utils/baileys.util';
 import { advanceMessageStatus } from 'src/common/utils/message-status.util';
 import { ConnectorRegistry } from './connector-registry.service';
+import { SessionLeaseService } from './session-lease.service';
 import { pino } from 'pino';
 import { WebhookService } from 'src/modules/webhook/webhook.service';
 import {
@@ -71,7 +77,10 @@ const baileysLogger = pino({
   transport: transportLog,
 });
 
-export class BaileysEngine extends AbstractEngine implements IEngine {
+export class BaileysEngine
+  extends AbstractEngine
+  implements IEngine, OnModuleDestroy
+{
   readonly name = 'baileys';
 
   private qrRetryCounter = new Map<string, number>();
@@ -90,9 +99,45 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
     private readonly connectorRegistry: ConnectorRegistry<BaileysConnector>,
     readonly webhook: WebhookService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly lease: SessionLeaseService,
     @Inject(REDLOCK) @Optional() readonly redlock?: Redlock,
   ) {
     super(prisma, 'BaileysEngine');
+    this.lease.onLost((sessionId) => void this.closeLocal(sessionId));
+  }
+
+  /** Tutup semua socket tanpa logout, supaya instance lain bisa melanjutkan */
+  async onModuleDestroy() {
+    await this.lease.shutdown(() => {
+      const ids = [...this.sockets.keys(), ...this.reconnectTimers.keys()];
+      return Promise.all(ids.map((id) => this.closeLocal(id)));
+    });
+  }
+
+  /** Tutup koneksi di instance ini saja; auth dan status di DB tidak diubah */
+  private async closeLocal(sessionId: string): Promise<void> {
+    clearTimeout(this.reconnectTimers.get(sessionId));
+    this.reconnectTimers.delete(sessionId);
+    this.reconnectAttempts.delete(sessionId);
+
+    const handle = this.sockets.get(sessionId);
+    if (!handle) return;
+    const closing = this.detach(handle);
+    handle.finish({ type: 'closed' });
+    await closing;
+  }
+
+  /** Lepas lease kalau session tidak lagi dipakai di instance ini */
+  private async releaseLease(sessionId: string): Promise<void> {
+    if (
+      // dilepas forceDelete setelah auth selesai dibersihkan
+      this.connectorRegistry.isDeleting(sessionId) ||
+      this.sockets.has(sessionId) ||
+      this.reconnectTimers.has(sessionId)
+    ) {
+      return;
+    }
+    await this.lease.release(sessionId);
   }
 
   private buildPayload(
@@ -179,6 +224,7 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
       if (!session || this.connectorRegistry.isDeleting(sessionId)) {
         this.reconnectAttempts.delete(sessionId);
         this.logger.warn(`Reconnect dibatalkan, session ${sessionId} dihapus`);
+        await this.releaseLease(sessionId);
         return;
       }
 
@@ -188,6 +234,8 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
       this.logger.error(`Reconnect session ${sessionId} gagal: ${err}`);
       // masalah key, percuma dicoba lagi
       if (err instanceof AuthStateDecryptionError) return;
+      // sudah dilanjutkan instance lain
+      if (err instanceof ConflictException) return;
 
       // jangan jadwalkan kalau sudah dibatalkan atau dijadwalkan pihak lain
       const current = this.reconnectTimers.get(sessionId);
@@ -223,13 +271,19 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
         this.logger.warn(`Menutup socket lama session ${session.id}`);
         await this.detach(previous);
       }
+      // auth state dibaca setelah lease diperoleh, jadi selalu yang terbaru
+      await this.lease.acquire(session.id);
       await this.startSocket(session, handle);
     } catch (err) {
+      const stopped = handle.closed;
+      if (!stopped) void this.detach(handle);
+      void this.releaseLease(session.id);
       // sudah dihentikan stop(): bukan kegagalan connect
-      if (handle.closed) return this.buildPayload(session, 'disconnected');
-      void this.detach(handle);
+      if (stopped) return this.buildPayload(session, 'disconnected');
       throw err;
     }
+    // stop() bisa selesai sebelum lease diperoleh
+    if (handle.closed) await this.releaseLease(session.id);
 
     const result = await handle.result;
     switch (result.type) {
@@ -259,6 +313,7 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
       this.prisma,
       session.id,
       this.redlock,
+      () => this.lease.isOwner(session.id),
     );
 
     // default version whatsapp
@@ -333,6 +388,7 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
         this.scheduleReconnect(session.id);
         handle.finish({ type: 'closed' });
       } else {
+        void this.releaseLease(session.id);
         this.publish(
           'session.qr_timeout',
           this.buildPayload(session, 'qr_timeout'),
@@ -375,6 +431,7 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
           void this.detach(handle);
           this.qrRetryCounter.delete(session.id);
           this.reconnectAttempts.delete(session.id);
+          void this.releaseLease(session.id);
           this.publish(
             'session.qr_timeout',
             this.buildPayload(session, 'qr_timeout'),
@@ -397,6 +454,7 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
         } catch (error) {
           this.logger.error(`Failed to generate QR code: ${error}`);
           void this.detach(handle);
+          void this.releaseLease(session.id);
           this.publish(
             'session.error',
             this.buildPayload(session, 'error', {
@@ -465,6 +523,7 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
               `Gagal membersihkan auth session ${session.id}: ${err}`,
             );
           }
+          await this.releaseLease(session.id);
 
           this.publish(
             'session.disconnected',
@@ -478,6 +537,7 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
           this.logger.warn(
             `Session ${session.id} digantikan koneksi lain, tidak di-reconnect`,
           );
+          void this.releaseLease(session.id);
           this.publish(
             'session.disconnected',
             this.buildPayload(session, 'disconnected'),
@@ -653,7 +713,11 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
     }
 
     this.connectorRegistry.unregister(sessionId);
-    await this.updateSessionConnectedState(sessionId, false);
+    try {
+      await this.updateSessionConnectedState(sessionId, false);
+    } finally {
+      await this.releaseLease(sessionId);
+    }
 
     const session = await this.prisma.session.findUnique({
       where: { id: sessionId },

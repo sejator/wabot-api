@@ -1,8 +1,10 @@
 import { jest } from '@jest/globals';
+import { ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { SessionsService } from './sessions.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { ConnectorRegistry } from 'src/common/interfaces/engines/connector-registry.service';
+import { SessionLeaseService } from 'src/common/interfaces/engines/session-lease.service';
 import { EngineManager } from 'src/common/interfaces/engines/engine-manager';
 import { QrCacheService } from './qr-cache.service';
 import { CreateSessionDto } from './dto/create-session.dto';
@@ -28,6 +30,12 @@ describe('SessionsService', () => {
     $transaction: jest.fn<AsyncFn>(),
   };
   const engine = { connect: jest.fn<AsyncFn>(), stop: jest.fn<AsyncFn>() };
+  const lease = {
+    acquire: jest.fn<AsyncFn>(),
+    release: jest.fn<AsyncFn>(),
+    isOwner: jest.fn<AsyncFn>(),
+    assertNotHeldElsewhere: jest.fn<AsyncFn>(),
+  };
   const engines = { get: jest.fn(() => engine) };
 
   beforeEach(async () => {
@@ -42,6 +50,7 @@ describe('SessionsService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: EngineManager, useValue: engines },
         { provide: QrCacheService, useValue: {} },
+        { provide: SessionLeaseService, useValue: lease },
       ],
     }).compile();
 
@@ -107,6 +116,32 @@ describe('SessionsService', () => {
       await start();
 
       expect(engine.connect).toHaveBeenCalledTimes(1);
+    });
+
+    it('session yang dipegang instance lain ditunggu sampai bebas', async () => {
+      prisma.session.findMany.mockResolvedValue([s1]);
+      for (let i = 0; i < 5; i++) {
+        engine.connect.mockRejectedValueOnce(new ConflictException());
+      }
+      engine.connect.mockResolvedValue({});
+
+      await start();
+
+      expect(engine.connect).toHaveBeenCalledTimes(6);
+    });
+
+    it('berhenti menunggu setelah aplikasi ditutup', async () => {
+      prisma.session.findMany.mockResolvedValue([s1]);
+      engine.connect.mockRejectedValue(new ConflictException());
+
+      service.onModuleInit();
+      await jest.advanceTimersByTimeAsync(30_000);
+      const calls = engine.connect.mock.calls.length;
+      service.onModuleDestroy();
+      await jest.advanceTimersByTimeAsync(60_000);
+
+      expect(calls).toBeGreaterThan(0);
+      expect(engine.connect).toHaveBeenCalledTimes(calls);
     });
 
     it('error dekripsi tidak dicoba lagi', async () => {
@@ -225,6 +260,22 @@ describe('SessionsService', () => {
     });
   });
 
+  describe('stop', () => {
+    it('409 jika session dipegang instance lain', async () => {
+      prisma.session.findUnique.mockResolvedValue({ engine: 'baileys' });
+      lease.assertNotHeldElsewhere.mockRejectedValue(new ConflictException());
+
+      await expect(service.stop('s1')).rejects.toMatchObject({ status: 409 });
+    });
+
+    it('engine selain baileys tidak memeriksa lease', async () => {
+      prisma.session.findUnique.mockResolvedValue({ engine: 'wwebjs' });
+
+      await expect(service.stop('s1')).resolves.toBeUndefined();
+      expect(lease.assertNotHeldElsewhere).not.toHaveBeenCalled();
+    });
+  });
+
   describe('forceDelete', () => {
     beforeEach(() => {
       prisma.session.findUnique.mockResolvedValue({ engine: 'wwebjs' });
@@ -251,6 +302,34 @@ describe('SessionsService', () => {
       expect(engines.get).toHaveBeenCalledWith('baileys');
       expect(engine.stop).toHaveBeenCalledWith('s1');
       expect(registry.isDeleting('s1')).toBe(false);
+    });
+
+    it('ditolak tanpa mengubah data jika dipegang instance lain', async () => {
+      lease.isOwner.mockResolvedValue(false);
+      lease.acquire.mockRejectedValue(new ConflictException());
+
+      await expect(service.forceDelete('s1')).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(engine.stop).not.toHaveBeenCalled();
+      expect(prisma.session.update).not.toHaveBeenCalled();
+      expect(prisma.authKey.deleteMany).not.toHaveBeenCalled();
+      expect(registry.isDeleting('s1')).toBe(false);
+    });
+
+    it('lease dilepas setelah auth dibersihkan', async () => {
+      prisma.authKey.deleteMany.mockImplementation(() => {
+        expect(lease.release).not.toHaveBeenCalled();
+        return Promise.resolve({});
+      });
+      await service.forceDelete('s1');
+      expect(lease.release).toHaveBeenCalledWith('s1');
+    });
+
+    it('engine selain baileys tidak memakai lease', async () => {
+      registry.unregister('s1');
+      await service.forceDelete('s1');
+      expect(lease.acquire).not.toHaveBeenCalled();
     });
 
     it('auth tetap dibersihkan walau engine.stop gagal', async () => {

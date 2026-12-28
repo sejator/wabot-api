@@ -2,6 +2,7 @@ import { Module, OnModuleInit, Logger } from '@nestjs/common';
 import { PrismaModule } from 'src/prisma/prisma.module';
 import { EngineManager } from './engine-manager';
 import { ConnectorRegistry } from './connector-registry.service';
+import { SessionLeaseService } from './session-lease.service';
 import { BaileysEngine } from './baileys.engine';
 import { WWebJSEngine } from './wwebjs.engine';
 import { WebhookModule } from 'src/modules/webhook/webhook.module';
@@ -12,11 +13,12 @@ import { WppConnectEngine } from './wppconnect.engine';
   providers: [
     EngineManager,
     ConnectorRegistry,
+    SessionLeaseService,
     BaileysEngine,
     WWebJSEngine,
     WppConnectEngine,
   ],
-  exports: [EngineManager, ConnectorRegistry],
+  exports: [EngineManager, ConnectorRegistry, SessionLeaseService],
 })
 export class EngineModule implements OnModuleInit {
   private readonly logger = new Logger(EngineModule.name);

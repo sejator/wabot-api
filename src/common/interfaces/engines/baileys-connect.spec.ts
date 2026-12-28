@@ -1,7 +1,9 @@
 import { jest } from '@jest/globals';
 import { EventEmitter } from 'events';
 import { wabot } from 'src/common/events/wabot.events';
+import { ConflictException } from '@nestjs/common';
 import { ConnectorRegistry } from './connector-registry.service';
+import type { SessionLeaseService } from './session-lease.service';
 import type { BaileysEngine as Engine } from './baileys.engine';
 import type { Session } from 'generated/prisma';
 import type { BaileysConnector } from 'src/common/types/session.type';
@@ -77,6 +79,20 @@ describe('BaileysEngine.connect', () => {
     webhookServerAdmin: jest.fn<AsyncFn>().mockResolvedValue(undefined),
   } as unknown as WebhookService;
 
+  /** Lease tiruan: `held` = dipegang instance ini */
+  const held = new Set<string>();
+  let loseLease: (session_id: string) => void;
+  const lease = {
+    onLost: (listener: typeof loseLease) => (loseLease = listener),
+    acquire: jest.fn<AsyncFn>(),
+    release: jest.fn((id: string) => Promise.resolve(held.delete(id))),
+    isOwner: (id: string) => Promise.resolve(held.has(id)),
+    shutdown: async (closeSockets: () => Promise<unknown>) => {
+      await closeSockets();
+      held.clear();
+    },
+  };
+
   let BaileysEngine: typeof Engine;
   let registry: ConnectorRegistry<BaileysConnector>;
   let engine: Engine;
@@ -137,8 +153,19 @@ describe('BaileysEngine.connect', () => {
       state: { creds: { me: { id: '628' } }, keys: {} },
       saveCreds: jest.fn<AsyncFn>().mockResolvedValue(undefined),
     });
+    held.clear();
+    lease.acquire.mockReset().mockImplementation((id: string) => {
+      held.add(id);
+      return Promise.resolve();
+    });
     registry = new ConnectorRegistry<BaileysConnector>();
-    engine = new BaileysEngine(prisma, registry, webhook, {} as never);
+    engine = new BaileysEngine(
+      prisma,
+      registry,
+      webhook,
+      {} as never,
+      lease as unknown as SessionLeaseService,
+    );
     listeners.forEach(({ event, listener }) => wabot.on(event, listener));
   });
 
@@ -266,6 +293,121 @@ describe('BaileysEngine.connect', () => {
 
     await expect(pending).resolves.toMatchObject({ status: 'disconnected' });
     expect(makeWASocket).not.toHaveBeenCalled();
+  });
+
+  describe('lease', () => {
+    it('diambil sebelum auth state dibaca', async () => {
+      useBaileysAuthState.mockImplementation(() => {
+        expect(held.has('s1')).toBe(true);
+        return Promise.resolve({
+          state: { creds: {}, keys: {} },
+          saveCreds: jest.fn(),
+        });
+      });
+      await connectOpen();
+      expect(useBaileysAuthState).toHaveBeenCalledTimes(1);
+    });
+
+    it('dipegang instance lain: ditolak tanpa membaca auth state', async () => {
+      lease.acquire.mockRejectedValue(new ConflictException());
+
+      await expect(engine.connect(session)).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(useBaileysAuthState).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it('tetap dipegang selama reconnect tertunda', async () => {
+      (await connectOpen()).close(428);
+      await settle();
+      expect(held.has('s1')).toBe(true);
+    });
+
+    it('reconnect berhenti jika session dilanjutkan instance lain', async () => {
+      (await connectOpen()).close(428);
+      lease.acquire.mockRejectedValue(new ConflictException());
+      jest.advanceTimersByTime(5000);
+      await settle();
+
+      expect(makeWASocket).toHaveBeenCalledTimes(1);
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it.each([401, 440])('dilepas setelah ditutup dengan kode %i', async (c) => {
+      (await connectOpen()).close(c);
+      await settle();
+      expect(held.has('s1')).toBe(false);
+    });
+
+    it('dilepas setelah QR melewati batas', async () => {
+      const pending = engine.connect(session);
+      const sock = await nextSocket(1);
+      sock.qr();
+      await pending;
+      expect(held.has('s1')).toBe(true);
+      sock.qr();
+      await settle();
+      expect(held.has('s1')).toBe(false);
+    });
+
+    it('dilepas setelah connect gagal', async () => {
+      useBaileysAuthState.mockRejectedValue(new Error('db mati'));
+      await expect(engine.connect(session)).rejects.toThrow('db mati');
+      expect(held.has('s1')).toBe(false);
+    });
+
+    it('dilepas setelah stop', async () => {
+      await connectOpen();
+      await engine.stop('s1');
+      expect(held.has('s1')).toBe(false);
+    });
+
+    it('stop sebelum lease diperoleh tidak menyisakan lease', async () => {
+      let grant!: () => void;
+      lease.acquire.mockReturnValue(
+        new Promise<void>((resolve) => {
+          grant = () => {
+            held.add('s1');
+            resolve();
+          };
+        }),
+      );
+      const pending = engine.connect(session);
+      await engine.stop('s1');
+      grant();
+
+      await expect(pending).resolves.toMatchObject({ status: 'disconnected' });
+      expect(makeWASocket).not.toHaveBeenCalled();
+      expect(held.has('s1')).toBe(false);
+    });
+
+    it('hilang: socket ditutup tanpa logout dan tanpa mengubah DB', async () => {
+      const sock = await connectOpen();
+      update.mockClear();
+      held.delete('s1');
+      loseLease('s1');
+      await settle();
+
+      expect(sock.ws.close).toHaveBeenCalled();
+      expect(sock.logout).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+      expect(deleteMany).not.toHaveBeenCalled();
+      expect(registry.has('s1')).toBe(false);
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it('aplikasi berhenti: socket ditutup tanpa logout', async () => {
+      const sock = await connectOpen();
+      update.mockClear();
+      await engine.onModuleDestroy();
+
+      expect(sock.ws.close).toHaveBeenCalled();
+      expect(sock.logout).not.toHaveBeenCalled();
+      expect(update).not.toHaveBeenCalled();
+      expect(held.size).toBe(0);
+    });
   });
 
   describe('reconnect', () => {

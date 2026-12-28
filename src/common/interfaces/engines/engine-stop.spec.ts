@@ -1,5 +1,6 @@
 import { jest } from '@jest/globals';
 import { ConnectorRegistry } from './connector-registry.service';
+import { SessionLeaseService } from './session-lease.service';
 import { BaileysEngine } from './baileys.engine';
 import { WWebJSEngine } from './wwebjs.engine';
 import { WppConnectEngine } from './wppconnect.engine';
@@ -37,7 +38,14 @@ describe('engine.stop saat session sedang dihapus', () => {
       logout: jest.fn<AsyncFn>().mockRejectedValue(new Error('closed')),
     };
     const registry = setup('baileys', wabot);
-    const engine = new BaileysEngine(prisma, registry, webhook, {} as never);
+    const lease = { onLost: jest.fn() } as unknown as SessionLeaseService;
+    const engine = new BaileysEngine(
+      prisma,
+      registry,
+      webhook,
+      {} as never,
+      lease,
+    );
     const reconnect = jest.fn();
     const { reconnectTimers } = engine as unknown as {
       reconnectTimers: Map<string, NodeJS.Timeout>;

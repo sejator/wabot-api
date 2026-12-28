@@ -49,6 +49,8 @@ export const useBaileysAuthState = async (
   prisma: PrismaService,
   session_id: string,
   redlock?: Redlock,
+  /** false = session sudah dipegang instance lain, state di sini basi */
+  canWrite?: () => Promise<boolean>,
 ): Promise<{ state: AuthenticationState; saveCreds: () => Promise<void> }> => {
   /** Read creds from Session.auth_state (creds remain here) */
   // Baca kredensial dari kolom sessions.auth_state. Jika tidak ada, inisialisasi default.
@@ -260,6 +262,14 @@ export const useBaileysAuthState = async (
     });
   };
 
+  const mayPersist = async (): Promise<boolean> => {
+    if (!canWrite || (await canWrite())) return true;
+    logger.warn(
+      `Auth state session ${session_id} tidak disimpan, session bukan milik instance ini`,
+    );
+    return false;
+  };
+
   // Load initial state
   // Muat creds dan keys saat inisialisasi; ini menjadi state in-memory untuk runtime proses.
   const creds = await readCredsFromDb();
@@ -358,6 +368,7 @@ export const useBaileysAuthState = async (
         // Setelah memperbarui store in-memory, tulis perubahan ke DB:
         // - keys disimpan per-entri ke tabel auth_keys
         // - creds disimpan ke sessions.auth_state
+        if (!(await mayPersist())) return;
         await persistKeysToDb(data);
         await persistCredsToDb(authState.creds);
       },
@@ -366,6 +377,7 @@ export const useBaileysAuthState = async (
 
   // saveCreds: helper untuk menyimpan creds saat diperlukan (dipanggil oleh Baileys)
   const saveCreds = async () => {
+    if (!(await mayPersist())) return;
     await persistCredsToDb(authState.creds);
   };
 
