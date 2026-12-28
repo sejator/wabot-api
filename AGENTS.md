@@ -117,7 +117,8 @@ sebagai anotasi return type di semua implementasi engine.
 - Webhook outbound (`WebhookService`) selalu lewat antrian Redis
   ([`WebhookQueueService`](src/modules/webhook/webhook-queue.service.ts) +
   [`WebhookWorkerService`](src/modules/webhook/webhook-worker.service.ts)), retry
-  exponential backoff maksimal 3x. **Jangan** panggil HTTP webhook langsung dari
+  exponential backoff maksimal 3x. Antrian dipisah per URL tujuan, dan job baru
+  dihapus dari Redis setelah di-ack (at-least-once: klien bisa menerima duplikat). **Jangan** panggil HTTP webhook langsung dari
   service lain — selalu lewat `queue.enqueue()` agar retry & rate terjaga (kecuali
   `webhookServerAdmin`/status yang memang fire-and-forget by design).
 - Signature webhook pakai HMAC-SHA256 dari `secret` per session
