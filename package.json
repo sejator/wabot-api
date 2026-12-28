@@ -31,7 +31,7 @@
     "@nestjs/swagger": "^12.1.2",
     "@nestjs/throttler": "^6.8.0",
     "@prisma/client": "^6.19.3",
-    "@wppconnect-team/wppconnect": "^2.4.6",
+    "@wppconnect-team/wppconnect": "^2.4.8",
     "axios": "^1.21.1",
     "baileys": "^7.0.0-rc14",
     "class-transformer": "^0.5.1",

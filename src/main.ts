@@ -18,7 +18,9 @@ async function bootstrap() {
 
   app.useLogger(logger);
   // supaya onModuleDestroy jalan dan lease session dilepas saat berhenti
-  app.enableShutdownHooks(['SIGTERM', 'SIGINT']);
+  // useProcessExit: listener SIGTERM milik Puppeteer menahan sinyal ulang dari
+  // Nest, tanpa ini proses tidak berhenti selama ada browser aktif
+  app.enableShutdownHooks(['SIGTERM', 'SIGINT'], { useProcessExit: true });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
 
   app.useGlobalInterceptors(new ResponseInterceptor());

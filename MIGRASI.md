@@ -52,8 +52,8 @@ Bandingkan dengan `.env.example`. Perubahannya:
 Variabel baru:
 
 ```env
-# API key admin untuk header X-Api-Key. Kalau kosong, key acak dibuat
-# setiap start dan dicatat ke log — selalu isi di production.
+# API key admin untuk header X-Api-Key. Wajib diisi: kalau kosong,
+# aplikasi gagal start di production.
 WABOT_API_KEY=<string acak panjang>
 
 # Batas permintaan per menit per IP.
@@ -83,7 +83,7 @@ git fetch --tags && git checkout v2.0.0
 docker compose up -d --build
 ```
 
-Migrasi database dijalankan otomatis oleh `docker-entrypoint.sh`. Kalau Anda memakai volume auth WWebJS, sesuaikan juga nama variabel di `docker-compose.yml` (`WABOT_SESSION_PATH`).
+Migrasi database dijalankan otomatis oleh `docker-entrypoint.sh`. Panduan lengkapnya ada di [docs/DEPLOY-DOCKER.md](docs/DEPLOY-DOCKER.md). Kalau Anda memakai volume auth WWebJS, sesuaikan juga nama variabel di `docker-compose.yml` (`WABOT_SESSION_PATH`).
 
 ### Tanpa Docker
 
