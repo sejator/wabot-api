@@ -117,7 +117,8 @@
                 "{{id}}",
                 "connect"
               ]
-            }
+            },
+            "description": "Menghubungkan session ke WhatsApp. Jika session belum pernah login, respons berisi QR untuk dipindai.\n\nNilai `status` pada respons:\n\n- `connected`: session tersambung.\n- `qr_generated`: pindai QR pada `qrCodeUrl` sebelum `timeout` (detik) habis.\n- `qr_timeout`: QR tidak tersedia sampai batas waktu. Panggil ulang _endpoint_ ini.\n- `disconnected`: koneksi tertutup sebelum tersambung. Untuk engine `baileys`, server menyambung ulang secara otomatis, kecuali jika session sudah logout atau digantikan koneksi lain. Pantau event `session.connected`.\n- `error`: browser gagal dijalankan (hanya engine `wwebjs`). Penyebabnya ada pada `message`.\n\nJika session sudah tersambung, koneksinya tidak diganti dan respons berisi data session tanpa `status`. Permintaan bersamaan untuk session yang sama menunggu proses yang sedang berjalan dan mendapat hasil yang sama.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key. API key session tidak dapat dipakai.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key. |\n| `id` | path | string (UUID) | ya | ID session. |"
           },
           "response": [
             {
@@ -174,6 +175,99 @@
               ],
               "cookie": [],
               "body": "{\n    \"success\": true,\n    \"code\": 200,\n    \"data\": {\n        \"session_id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"engine\": \"baileys\",\n        \"status\": \"qr_generated\",\n        \"qrCodeUrl\": \"data:image/png;base64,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\",\n        \"timeout\": 117,\n        \"timestamp\": \"2025-11-11 15:34:34\"\n    }\n}"
+            },
+            {
+              "name": "200 Tersambung",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/sessions/{{id}}/connect",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "sessions",
+                    "{{id}}",
+                    "connect"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": true,\n    \"code\": 200,\n    \"data\": {\n        \"session_id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"engine\": \"baileys\",\n        \"status\": \"connected\",\n        \"timestamp\": \"2025-11-11 15:34:34\"\n    }\n}"
+            },
+            {
+              "name": "200 Koneksi terputus",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/sessions/{{id}}/connect",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "sessions",
+                    "{{id}}",
+                    "connect"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": true,\n    \"code\": 200,\n    \"data\": {\n        \"session_id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"engine\": \"baileys\",\n        \"status\": \"disconnected\",\n        \"timestamp\": \"2025-11-11 15:34:34\"\n    }\n}"
+            },
+            {
+              "name": "200 QR kedaluwarsa",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/sessions/{{id}}/connect",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "sessions",
+                    "{{id}}",
+                    "connect"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": true,\n    \"code\": 200,\n    \"data\": {\n        \"session_id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"engine\": \"baileys\",\n        \"status\": \"qr_timeout\",\n        \"timestamp\": \"2025-11-11 15:34:34\"\n    }\n}"
             }
           ]
         },
@@ -463,9 +557,104 @@
                 "{{id}}",
                 "reconnect"
               ]
-            }
+            },
+            "description": "Menyambungkan kembali session yang terputus tanpa menunggu penyambungan ulang otomatis. Jika data autentikasinya sudah tidak ada, respons berisi QR untuk dipindai.\n\nNilai `status` pada respons:\n\n- `connected`: session tersambung.\n- `qr_generated`: pindai QR pada `qrCodeUrl` sebelum `timeout` (detik) habis.\n- `qr_timeout`: QR tidak tersedia sampai batas waktu. Panggil ulang _endpoint_ ini.\n- `disconnected`: koneksi tertutup sebelum tersambung. Untuk engine `baileys`, server menyambung ulang secara otomatis, kecuali jika session sudah logout atau digantikan koneksi lain. Pantau event `session.connected`.\n- `error`: browser gagal dijalankan (hanya engine `wwebjs`). Penyebabnya ada pada `message`.\n\nJika session sudah tersambung, koneksinya tidak diganti dan respons berisi data session tanpa `status`. Permintaan bersamaan untuk session yang sama menunggu proses yang sedang berjalan dan mendapat hasil yang sama.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key. API key session tidak dapat dipakai.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key. |\n| `id` | path | string (UUID) | ya | ID session. |"
           },
-          "response": []
+          "response": [
+            {
+              "name": "200 Tersambung",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/sessions/{{id}}/reconnect",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "sessions",
+                    "{{id}}",
+                    "reconnect"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": true,\n    \"code\": 200,\n    \"data\": {\n        \"session_id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"engine\": \"baileys\",\n        \"status\": \"connected\",\n        \"timestamp\": \"2025-11-11 15:34:34\"\n    }\n}"
+            },
+            {
+              "name": "200 Koneksi terputus",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/sessions/{{id}}/reconnect",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "sessions",
+                    "{{id}}",
+                    "reconnect"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": true,\n    \"code\": 200,\n    \"data\": {\n        \"session_id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"engine\": \"baileys\",\n        \"status\": \"disconnected\",\n        \"timestamp\": \"2025-11-11 15:34:34\"\n    }\n}"
+            },
+            {
+              "name": "200 QR kedaluwarsa",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/sessions/{{id}}/reconnect",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "sessions",
+                    "{{id}}",
+                    "reconnect"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": true,\n    \"code\": 200,\n    \"data\": {\n        \"session_id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"engine\": \"baileys\",\n        \"status\": \"qr_timeout\",\n        \"timestamp\": \"2025-11-11 15:34:34\"\n    }\n}"
+            }
+          ]
         },
         {
           "name": "logout",
