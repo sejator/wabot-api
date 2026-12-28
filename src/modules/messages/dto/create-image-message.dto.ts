@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsBoolean,
 } from 'class-validator';
+import { MEDIA_URL_OPTIONS } from 'src/common/utils/media.util';
 
 export class CreateImageMessageDto {
   @IsString()
@@ -15,7 +16,7 @@ export class CreateImageMessageDto {
   @IsNotEmpty()
   phone: string;
 
-  @IsUrl()
+  @IsUrl(MEDIA_URL_OPTIONS)
   @IsNotEmpty()
   image: string;
 

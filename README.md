@@ -177,6 +177,12 @@ AUTH_STATE_ENCRYPTION_KEY=xxx-32-bytes-base64-encoded-key-xxx
 
 # Admin API key
 WABOT_API_KEY=
+
+# Unduhan media (image/video/document/sticker)
+MEDIA_MAX_SIZE_MB=64
+MEDIA_DOWNLOAD_TIMEOUT=60
+# Host internal yang diizinkan, pisahkan dengan koma
+MEDIA_ALLOWED_HOSTS=
 ```
 
 Pastikan `AUTH_STATE_ENCRYPTION_KEY` memiliki panjang & format sesuai yang diharapkan.

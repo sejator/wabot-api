@@ -42,6 +42,7 @@ import { ConnectorRegistry } from '../engines/connector-registry.service';
 import { BaileysConnector } from 'src/common/types/session.type';
 import { MessagePayload } from 'src/common/types/wabot-event.types';
 import { WebhookService } from 'src/modules/webhook/webhook.service';
+import { downloadMedia } from 'src/common/utils/media.util';
 
 @Injectable()
 export class BaileysMessageEngine extends AbstractMessageEngine {
@@ -337,9 +338,10 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
     try {
       if (messageDelay > 0) await delay(messageDelay);
 
+      const media = await downloadMedia(dto.image, 'image');
       await this.sendTyping(wabot, jid, 'image');
       const result = await wabot.sendMessage(jid, {
-        image: { url: dto.image },
+        image: media.buffer,
         caption: dto.caption ?? '',
       });
 
@@ -461,9 +463,10 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
     try {
       if (messageDelay > 0) await delay(messageDelay);
 
+      const media = await downloadMedia(dto.video, 'video');
       await this.sendTyping(wabot, jid, 'video');
       const result = await wabot.sendMessage(jid, {
-        video: { url: dto.video },
+        video: media.buffer,
         caption: dto.caption ?? '',
       });
 
@@ -598,11 +601,12 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
 
       const mimetype = mime.getType(filename) ?? 'application/octet-stream';
 
+      const media = await downloadMedia(dto.document);
       await this.sendTyping(wabot, jid, 'document');
 
       // kirim file apa pun (ZIP, RAR, XLSX, DOCX, PPTX, dll)
       const result = await wabot.sendMessage(jid, {
-        document: { url: dto.document },
+        document: media.buffer,
         mimetype,
         fileName: filename,
         caption: dto.caption ?? '',
@@ -945,8 +949,9 @@ export class BaileysMessageEngine extends AbstractMessageEngine {
     try {
       if (messageDelay > 0) await delay(messageDelay);
 
+      const media = await downloadMedia(dto.sticker, 'image');
       const result = await wabot.sendMessage(jid, {
-        sticker: { url: dto.sticker },
+        sticker: media.buffer,
       });
 
       const extract = extractMessageBaileys(result);

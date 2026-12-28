@@ -5,6 +5,7 @@ import {
   IsString,
   IsUrl,
 } from 'class-validator';
+import { MEDIA_URL_OPTIONS } from 'src/common/utils/media.util';
 
 export class CreateStickerMessageDto {
   @IsString()
@@ -15,7 +16,7 @@ export class CreateStickerMessageDto {
   @IsNotEmpty()
   phone: string;
 
-  @IsUrl()
+  @IsUrl(MEDIA_URL_OPTIONS)
   @IsNotEmpty()
   sticker: string;
 

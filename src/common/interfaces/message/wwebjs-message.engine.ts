@@ -31,9 +31,9 @@ import { Message } from 'generated/prisma';
 import mime from 'mime';
 import { ConnectorRegistry } from '../engines/connector-registry.service';
 import { WWebJSConnector } from 'src/common/types/session.type';
-import axios from 'axios';
 import { MessagePayload } from 'src/common/types/wabot-event.types';
 import { WebhookService } from 'src/modules/webhook/webhook.service';
+import { downloadMedia } from 'src/common/utils/media.util';
 import { formatPhoneToJid } from 'src/common/utils/baileys.util';
 import { toSerializedMessageId } from 'src/common/utils/wwebjs.util';
 import type { Client as WWebJSClient } from 'whatsapp-web.js';
@@ -296,7 +296,12 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
     try {
       if (messageDelay > 0) await delay(messageDelay);
 
-      const media = await MessageMedia.fromUrl(dto.image);
+      const file = await downloadMedia(dto.image, 'image');
+      const media = new MessageMedia(
+        file.mimetype,
+        file.buffer.toString('base64'),
+        file.filename,
+      );
 
       await this.sendTyping(client, jid, 'image');
       const sent = await client.sendMessage(jid, media, {
@@ -417,12 +422,12 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
     try {
       if (messageDelay > 0) await delay(messageDelay);
 
-      const response = await axios.get(dto.video, {
-        responseType: 'arraybuffer',
-        headers: { 'User-Agent': 'Mozilla/5.0' },
-      });
-      const base64Video = Buffer.from(response.data).toString('base64');
-      const media = new MessageMedia('video/mp4', base64Video, 'video.mp4');
+      const file = await downloadMedia(dto.video, 'video');
+      const media = new MessageMedia(
+        'video/mp4',
+        file.buffer.toString('base64'),
+        'video.mp4',
+      );
 
       await this.sendTyping(client, jid, 'video');
       const sent = await client.sendMessage(jid, media, {
@@ -548,9 +553,12 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
       if (!filename.includes('.')) filename += '.pdf';
       const mimetype = mime.getType(filename) ?? 'application/pdf';
 
-      const media = await MessageMedia.fromUrl(dto.document);
-      media.mimetype = mimetype;
-      media.filename = filename;
+      const file = await downloadMedia(dto.document);
+      const media = new MessageMedia(
+        mimetype,
+        file.buffer.toString('base64'),
+        filename,
+      );
 
       await this.sendTyping(client, jid, 'document');
       const sent = await client.sendMessage(jid, media, {
@@ -874,7 +882,12 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
     try {
       if (messageDelay > 0) await delay(messageDelay);
 
-      const media = await MessageMedia.fromUrl(dto.sticker);
+      const file = await downloadMedia(dto.sticker, 'image');
+      const media = new MessageMedia(
+        file.mimetype,
+        file.buffer.toString('base64'),
+        file.filename,
+      );
       const sent = await client.sendMessage(jid, media, {
         sendMediaAsSticker: true,
       });
