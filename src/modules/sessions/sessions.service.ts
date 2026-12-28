@@ -212,43 +212,42 @@ export class SessionsService implements OnModuleInit {
     }
 
     try {
-      const existing = await this.prisma.session.findUnique({
-        where: { name: dto.name },
-        select: { attributes: true },
-      });
-      const existingAttributes =
-        (existing?.attributes as SessionAttributes) || {};
+      const { session, before, after } = await this.prisma.$transaction(
+        async (tx) => {
+          const before = await this.lockAttributes(
+            tx,
+            Prisma.sql`name = ${dto.name}`,
+          );
 
-      // merge, bukan replace, biar webhook_secret lama tidak hilang saat update
-      const mergedAttributes: SessionAttributes = {
-        ...existingAttributes,
-        ...dto.attributes,
-        webhook_secret:
-          dto.attributes?.webhook_secret ||
-          existingAttributes.webhook_secret ||
-          generateWebhookSecret(),
-      };
+          // merge, bukan replace, biar webhook_secret lama tidak hilang saat update
+          const after: SessionAttributes = {
+            ...before,
+            ...dto.attributes,
+            webhook_secret:
+              dto.attributes?.webhook_secret ||
+              before?.webhook_secret ||
+              generateWebhookSecret(),
+          };
 
-      const session = await this.prisma.session.upsert({
-        where: { name: dto.name },
-        update: {
-          engine: dto.engine,
-          attributes: mergedAttributes as unknown as Prisma.InputJsonValue,
+          const session = await tx.session.upsert({
+            where: { name: dto.name },
+            update: {
+              engine: dto.engine,
+              attributes: after as unknown as Prisma.InputJsonValue,
+            },
+            create: {
+              name: dto.name,
+              engine: dto.engine,
+              attributes: after as unknown as Prisma.InputJsonValue,
+              api_key: generateApiKey(),
+            },
+          });
+          return { session, before, after };
         },
-        create: {
-          name: dto.name,
-          engine: dto.engine,
-          attributes: mergedAttributes as unknown as Prisma.InputJsonValue,
-          api_key: generateApiKey(),
-        },
-      });
+      );
 
-      if (existing) {
-        this.revokeAccessIfSecretChanged(
-          session.id,
-          existingAttributes,
-          mergedAttributes,
-        );
+      if (before) {
+        this.revokeAccessIfSecretChanged(session.id, before, after);
       }
 
       // created_at === updated_at hanya persis setelah row baru dibuat
@@ -274,27 +273,26 @@ export class SessionsService implements OnModuleInit {
     if (!existing) throw new NotFoundException('Session not found');
 
     try {
-      // merge, bukan replace, biar webhook_secret lama tidak hilang saat update
-      const existingAttributes =
-        (existing.attributes as SessionAttributes) || {};
-      const mergedAttributes: SessionAttributes = {
-        ...existingAttributes,
-        ...dto.attributes,
-      };
+      const { updatedSession, before, after } = await this.prisma.$transaction(
+        async (tx) => {
+          const before =
+            (await this.lockAttributes(tx, Prisma.sql`id = ${id}`)) ?? {};
 
-      const updatedSession = await this.prisma.session.update({
-        where: { id },
-        data: {
-          engine: dto.engine,
-          attributes: mergedAttributes as unknown as Prisma.InputJsonValue,
+          // merge, bukan replace, biar webhook_secret lama tidak hilang saat update
+          const after: SessionAttributes = { ...before, ...dto.attributes };
+
+          const updatedSession = await tx.session.update({
+            where: { id },
+            data: {
+              engine: dto.engine,
+              attributes: after as unknown as Prisma.InputJsonValue,
+            },
+          });
+          return { updatedSession, before, after };
         },
-      });
-
-      this.revokeAccessIfSecretChanged(
-        id,
-        existingAttributes,
-        mergedAttributes,
       );
+
+      this.revokeAccessIfSecretChanged(id, before, after);
 
       const connector = this.connectorRegistry.get(id);
       if (connector) {
@@ -311,6 +309,21 @@ export class SessionsService implements OnModuleInit {
       this.logger.error(`Gagal update session ${id}: ${error}`);
       throw new InternalServerErrorException('Internal server error');
     }
+  }
+
+  /**
+   * Baca attributes sambil mengunci baris session sampai transaksi selesai,
+   * supaya potongan/refund kuota yang bersamaan menunggu dan tidak tertimpa.
+   * Return null kalau session belum ada.
+   */
+  private async lockAttributes(
+    tx: Prisma.TransactionClient,
+    condition: Prisma.Sql,
+  ): Promise<SessionAttributes | null> {
+    const rows = await tx.$queryRaw<{ attributes: SessionAttributes | null }[]>`
+      SELECT attributes FROM sessions WHERE ${condition} FOR UPDATE
+    `;
+    return rows[0] ? (rows[0].attributes ?? {}) : null;
   }
 
   /** Token WebSocket ditandatangani webhook_secret, jadi ikut gugur saat diganti */
