@@ -148,7 +148,9 @@ export class WWebJSMessageEngine extends AbstractMessageEngine {
       },
     });
 
-    this.sendTextAsync(dto, message.id, jid, connector).catch(() => {});
+    this.enqueueSend(connector, (active) =>
+      this.sendTextAsync(dto, message.id, jid, active),
+    );
     return message;
   }
 

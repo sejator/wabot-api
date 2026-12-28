@@ -1,5 +1,7 @@
 import {
   BadRequestException,
+  HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -31,9 +33,14 @@ import { Boom } from '@hapi/boom';
 import { SessionsService } from 'src/modules/sessions/sessions.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { sanitizeMessage } from 'src/common/utils/message.util';
+import { stringifyError } from 'src/common/utils/general.util';
+import { MultipleMessageResult } from 'src/common/types/message.type';
+import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
 
 @Injectable()
 export class MessagesService {
+  private readonly logger = new FileLoggerService(MessagesService.name);
+
   constructor(
     private readonly connectorRegistry: ConnectorRegistry<Connector>,
     private readonly baileysMessage: BaileysMessageEngine,
@@ -265,9 +272,56 @@ export class MessagesService {
     );
   }
 
-  /** Kirim ke banyak penerima */
-  async sendMessageMultiple(dto: CreateMessageMultipleDto) {
-    return Promise.all(dto.data.map((d) => this.sendMessage(d)));
+  /**
+   * Kirim ke banyak penerima. Item gagal tidak menggagalkan item lain.
+   * Berurutan per session, paralel antar-session.
+   */
+  async sendMessageMultiple(
+    dto: CreateMessageMultipleDto,
+  ): Promise<MultipleMessageResult[]> {
+    const results: MultipleMessageResult[] = [];
+    const indexesBySession = new Map<string, number[]>();
+    dto.data.forEach((item, index) => {
+      const indexes = indexesBySession.get(item.session_id) ?? [];
+      indexes.push(index);
+      indexesBySession.set(item.session_id, indexes);
+    });
+
+    await Promise.all(
+      [...indexesBySession.values()].map(async (indexes) => {
+        for (const index of indexes) {
+          results[index] = await this.sendMultipleItem(dto.data[index]);
+        }
+      }),
+    );
+
+    return results;
+  }
+
+  private async sendMultipleItem(
+    item: CreateMessageDto,
+  ): Promise<MultipleMessageResult> {
+    try {
+      return { success: true, ...(await this.sendMessage(item)) };
+    } catch (error: unknown) {
+      this.logger.error(
+        `Gagal kirim massal session ${item.session_id}: ${stringifyError(error)}`,
+      );
+
+      // Samakan dengan HttpExceptionFilter: detail error >= 500 tidak dikirim
+      const code =
+        error instanceof HttpException
+          ? error.getStatus()
+          : Number(HttpStatus.INTERNAL_SERVER_ERROR);
+      return {
+        success: false,
+        session_id: item.session_id,
+        phone: item.phone,
+        code,
+        message:
+          code >= 500 ? 'Internal server error' : (error as Error).message,
+      };
+    }
   }
 
   /** Cek apakah nomor terdaftar di WhatsApp */

@@ -7,8 +7,14 @@ import { ConnectorRegistry } from '../engines/connector-registry.service';
 import { sanitizeMessage } from 'src/common/utils/message.util';
 import { incrementQuota } from 'src/common/utils/quota.util';
 
+/** Batas tunggu satu pesan (di luar message_delay) sebelum antrean dilanjutkan */
+const SEND_TIMEOUT_MS = 60_000;
+
 export abstract class AbstractMessageEngine {
   protected readonly logger: FileLoggerService;
+
+  /** Ekor antrean kirim per session (in-memory) */
+  private readonly sendQueues = new Map<string, Promise<void>>();
 
   constructor(
     protected readonly prisma: PrismaService,
@@ -78,6 +84,61 @@ export abstract class AbstractMessageEngine {
       };
     }
     return this.verifyJid(dto.session_id, dto.phone, dto.isGroup);
+  }
+
+  /**
+   * Antrekan pengiriman supaya pesan satu session keluar berurutan dan
+   * message_delay menjadi jeda antar-pesan. Antar-session tetap paralel.
+   */
+  protected enqueueSend<T extends Connector>(
+    connector: T,
+    send: (connector: T) => Promise<void>,
+  ): void {
+    const { sessionId } = connector;
+    const previous = this.sendQueues.get(sessionId) ?? Promise.resolve();
+
+    const tail = previous.then(() => {
+      // Session bisa reconnect selama pesan mengantre, pakai koneksi terbaru
+      const latest = this.connectorRegistry.get(sessionId);
+      const active =
+        latest?.engine === connector.engine ? (latest as T) : connector;
+      return this.runWithTimeout(active, send);
+    });
+
+    this.sendQueues.set(sessionId, tail);
+    void tail.then(() => {
+      if (this.sendQueues.get(sessionId) === tail) {
+        this.sendQueues.delete(sessionId);
+      }
+    });
+  }
+
+  /** Tunggu pengiriman selesai; yang macet dilewati agar antrean tidak tertahan */
+  private async runWithTimeout<T extends Connector>(
+    connector: T,
+    send: (connector: T) => Promise<void>,
+  ): Promise<void> {
+    const delayMs = (connector.sessionAttributes?.message_delay ?? 0) * 1000;
+    let timer: NodeJS.Timeout | undefined;
+
+    const timeout = new Promise<void>((resolve) => {
+      timer = setTimeout(() => {
+        this.logger.warn(
+          `Pengiriman session ${connector.sessionId} belum selesai, antrean dilanjutkan`,
+        );
+        resolve();
+      }, delayMs + SEND_TIMEOUT_MS);
+    });
+
+    try {
+      await Promise.race([send(connector), timeout]);
+    } catch (err) {
+      this.logger.error(
+        `Gagal memproses antrean session ${connector.sessionId}: ${(err as Error).message}`,
+      );
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** Verifikasi JID, lempar NotFoundException kalau session/nomor tidak valid */

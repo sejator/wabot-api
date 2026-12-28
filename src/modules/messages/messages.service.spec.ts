@@ -7,7 +7,14 @@ import { WWebJSMessageEngine } from 'src/common/interfaces/message/wwebjs-messag
 import { WppConnectMessageEngine } from 'src/common/interfaces/message/wppconnect-message.engine';
 import { SessionsService } from 'src/modules/sessions/sessions.service';
 import { PrismaService } from 'src/prisma/prisma.service';
-import { CreateMessageDto, ReplyMessageDto } from './dto';
+import { NotFoundException } from '@nestjs/common';
+import { validate } from 'class-validator';
+import { plainToInstance } from 'class-transformer';
+import {
+  CreateMessageDto,
+  CreateMessageMultipleDto,
+  ReplyMessageDto,
+} from './dto';
 
 type AsyncFn = (...args: any[]) => Promise<any>;
 
@@ -97,6 +104,77 @@ describe('MessagesService', () => {
     expect(baileys.sendText).toHaveBeenCalledWith(
       expect.objectContaining({ message_id: 'WAMSG1', phone: '628123@lid' }),
     );
+  });
+
+  describe('sendMessageMultiple', () => {
+    const item = (phone: string, session_id = 's1') => ({
+      ...dto,
+      phone,
+      session_id,
+    });
+
+    it('melaporkan hasil per item sesuai urutan & refund hanya yang gagal', async () => {
+      sessions.consumeQuota.mockResolvedValue(true);
+      baileys.sendText.mockImplementation((d: CreateMessageDto) => {
+        if (d.phone === '2')
+          return Promise.reject(new NotFoundException('Nomor tidak terdaftar'));
+        if (d.phone === '3') return Promise.reject(new Error('rahasia db'));
+        return Promise.resolve({ id: `m${d.phone}` });
+      });
+
+      const result = await service.sendMessageMultiple({
+        data: [item('1'), item('2'), item('3'), item('4', 's2')],
+      });
+
+      expect(result).toEqual([
+        { success: true, id: 'm1' },
+        {
+          success: false,
+          session_id: 's1',
+          phone: '2',
+          code: 404,
+          message: 'Nomor tidak terdaftar',
+        },
+        {
+          success: false,
+          session_id: 's1',
+          phone: '3',
+          code: 500,
+          message: 'Internal server error',
+        },
+        { success: true, id: 'm4' },
+      ]);
+      expect(sessions.refundQuota).toHaveBeenCalledTimes(2);
+    });
+
+    it('memproses satu session secara berurutan', async () => {
+      sessions.consumeQuota.mockResolvedValue(false);
+      let active = 0;
+      let maxActive = 0;
+      baileys.sendText.mockImplementation(async () => {
+        maxActive = Math.max(maxActive, ++active);
+        await new Promise((resolve) => setImmediate(resolve));
+        active--;
+        return {};
+      });
+
+      await service.sendMessageMultiple({ data: [item('1'), item('2')] });
+      expect(maxActive).toBe(1);
+    });
+
+    it.each([
+      [0, false],
+      [1, true],
+      [100, true],
+      [101, false],
+    ])('validasi jumlah %i item: %s', async (count, valid) => {
+      const errors = await validate(
+        plainToInstance(CreateMessageMultipleDto, {
+          data: Array.from({ length: count }, () => item('1')),
+        }),
+      );
+      expect(errors.length === 0).toBe(valid);
+    });
   });
 
   it('menolak baca pesan tanpa session_id (filter undefined = semua session)', async () => {
