@@ -8,7 +8,9 @@ WORKDIR /app
 
 COPY package*.json ./
 
-RUN npm install
+# Browser Puppeteer tidak dibutuhkan saat build
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+RUN npm ci
 
 COPY . .
 
@@ -25,6 +27,7 @@ FROM node:24-slim
 # Install openssl dan dependency Chromium (dependensi untuk WWebJS)
 RUN apt-get update && apt-get install -y \
     openssl \
+    tini \
     ca-certificates \
     fonts-liberation \
     libasound2 \
@@ -67,7 +70,10 @@ RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm ci --omit=dev
+# Chrome untuk WWebJS/WPPConnect ikut diunduh di sini. Varian headless-shell
+# dilewati karena kedua engine memakai Chrome biasa.
+ENV PUPPETEER_CHROME_HEADLESS_SHELL_SKIP_DOWNLOAD=true
+RUN npm ci --omit=dev && npm cache clean --force
 
 # Copy hasil build, Prisma client (custom output), dan schema+migrations
 # (schema/migrations dibutuhkan saat runtime oleh `prisma migrate deploy`
@@ -78,8 +84,6 @@ COPY --from=builder /app/prisma ./prisma
 COPY docker-entrypoint.sh ./
 RUN chmod +x docker-entrypoint.sh
 
-# Puppeteer env variables (biar gak install chromium lagi)
-ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
 ENV WABOT_PUPPETEER_HEADLESS=true
 
 EXPOSE 3000
@@ -88,4 +92,6 @@ ENV NODE_ENV=production
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD wget -qO- "http://127.0.0.1:${PORT:-3000}/health" || exit 1
 
-ENTRYPOINT ["./docker-entrypoint.sh"]
+# tini jadi PID 1: tanpa ini SIGTERM tidak menghentikan node dan container
+# baru mati lewat SIGKILL
+ENTRYPOINT ["tini", "--", "./docker-entrypoint.sh"]

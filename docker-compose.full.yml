@@ -1,0 +1,71 @@
+# Aplikasi + PostgreSQL + Redis dalam satu Compose, untuk server tanpa database.
+# Jalankan: docker compose -f docker-compose.full.yml up -d --build
+# Panduan: docs/DEPLOY-DOCKER.md
+name: wabot-api-full
+
+services:
+  wabot-api:
+    build:
+      context: .
+    container_name: wabot-api
+    # tetap, supaya kunci profil Chrome masih dikenali setelah container dibuat ulang
+    hostname: wabot-api
+    ports:
+      - "127.0.0.1:${PORT:-3000}:${PORT:-3000}"
+    env_file:
+      - .env
+    environment:
+      # menimpa alamat database dan Redis dari .env
+      DATABASE_URL: "postgresql://${DATABASE_USER:?wajib diisi}:${DATABASE_PASSWORD:?wajib diisi}@postgres:5432/${DATABASE_NAME:?wajib diisi}?schema=public"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?wajib diisi}@redis:6379"
+      WABOT_SESSION_PATH: /app/.wabot_auth
+    volumes:
+      - "${WABOT_SESSION_PATH:-./.wabot_auth}:/app/.wabot_auth"
+      - ./logs:/app/logs
+    # Chrome butuh lebih dari 64 MB bawaan Docker
+    shm_size: 1gb
+    stop_grace_period: 30s
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: always
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${DATABASE_USER}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
+      POSTGRES_DB: ${DATABASE_NAME}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # lewat TCP: server sementara saat inisialisasi hanya membuka socket lokal
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: always
+
+  redis:
+    image: redis:7-alpine
+    # AOF menjaga antrian webhook tetap ada setelah restart
+    command: ["sh", "-c", 'exec redis-server --appendonly yes --requirepass "$$REDISCLI_AUTH"']
+    environment:
+      # dibaca juga oleh redis-cli pada healthcheck
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: always
+
+volumes:
+  postgres_data:
+  redis_data:

@@ -1,8 +1,12 @@
+# Hanya menjalankan aplikasi. PostgreSQL dan Redis berada di luar Compose ini.
+# Panduan: docs/DEPLOY-DOCKER.md
 services:
   wabot-api:
     build:
       context: .
     container_name: wabot-api
+    # tetap, supaya kunci profil Chrome masih dikenali setelah container dibuat ulang
+    hostname: wabot-api
     ports:
       - "127.0.0.1:${PORT:-3000}:${PORT:-3000}"
     env_file:
@@ -11,6 +15,10 @@ services:
       - WABOT_SESSION_PATH=/app/.wabot_auth
     volumes:
       - "${WABOT_SESSION_PATH:-./.wabot_auth}:/app/.wabot_auth"
+      - ./logs:/app/logs
+    # Chrome butuh lebih dari 64 MB bawaan Docker
+    shm_size: 1gb
+    stop_grace_period: 30s
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: always

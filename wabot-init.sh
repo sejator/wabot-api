@@ -266,6 +266,19 @@ else
     echo "AUTH_STATE_ENCRYPTION_KEY sudah ada, dipertahankan."
 fi
 
+# WABOT_API_KEY digenerate hanya kalau belum ada, kosong, atau masih placeholder
+if grep -qE '^WABOT_API_KEY="?[^"[:space:]]' .env && ! grep -qE '^WABOT_API_KEY="?xxx"?[[:space:]]*$' .env; then
+    echo "WABOT_API_KEY sudah ada, dipertahankan."
+else
+    API_KEY=$(openssl rand -hex 32)
+    if grep -q "^WABOT_API_KEY=" .env; then
+        sed -i "s|^WABOT_API_KEY=.*|WABOT_API_KEY=${API_KEY}|" .env
+    else
+        printf '\nWABOT_API_KEY=%s\n' "${API_KEY}" >> .env
+    fi
+    echo "WABOT_API_KEY digenerate otomatis, lihat nilainya di file .env."
+fi
+
 chown "${USER_NAME}:${USER_NAME}" .env
 chmod 600 .env
 
