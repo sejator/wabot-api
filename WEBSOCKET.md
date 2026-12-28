@@ -13,6 +13,13 @@ wss://<host>/ws?token=<TOKEN>&clientId=<nama-session>
 - Klien hanya menerima event milik session di token-nya. Session harus sudah
   dibuat lewat REST (`POST /sessions`); `session.created` dari klien hanya
   subscribe + connect, tidak membuat session baru.
+- Koneksi yang sudah terbuka ditutup dengan code `1008` saat:
+  - token habis masa berlakunya (`Token expired`);
+  - `webhook_secret` diganti atau session dihapus paksa
+    (`Session access revoked`).
+- Setelah ditutup, minta token baru, sambungkan ulang, lalu subscribe lagi.
+- Maksimal 20 pesan per 10 detik per koneksi. Kelebihannya diabaikan dan
+  dibalas satu `session.error`.
 - Mode lama tanpa token bisa diaktifkan sementara dengan
   `WS_AUTH_REQUIRED=false` (tidak disarankan di production).
 
@@ -44,6 +51,32 @@ $claims = rtrim(strtr(base64_encode(json_encode([
 ])), '+/', '-_'), '=');
 $token = $claims . '.' . hash_hmac('sha256', $claims, $webhookSecret);
 ```
+
+### Subscribe tanpa connect
+
+Untuk menerima event tanpa memulai koneksi ke WhatsApp, kirim:
+
+```json
+{ "event": "session.subscribe", "data": { "name": "<nama-session>" } }
+```
+
+`data` opsional jika memakai token. Balasannya `session.subscribed`:
+
+```json
+{
+  "event": "session.subscribed",
+  "data": {
+    "session_id": "<uuid>",
+    "name": "<nama-session>",
+    "engine": "baileys",
+    "status": "subscribed",
+    "connected": true,
+    "timestamp": "2026-12-28T08:00:00.000Z"
+  }
+}
+```
+
+Gunakan `session.created` hanya untuk memulai koneksi atau scan QR.
 
 ### Event pesan realtime
 

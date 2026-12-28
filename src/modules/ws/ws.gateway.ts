@@ -20,6 +20,21 @@ import { SessionsService } from '../sessions/sessions.service';
 import { CreateSessionDto } from '../sessions/dto/create-session.dto';
 import { formatDateTime } from 'src/common/utils/general.util';
 
+/** Event yang dikirim server ke klien WS */
+type WsServerEvent = WebhookEvent | 'session.subscribed';
+
+interface WsClient {
+  socket: WebSocket;
+  sessions: Set<string>;
+  isAlive: boolean;
+  /** null = mode lama tanpa token */
+  allowedSession: string | null;
+  sessionId: string;
+  expiryTimer?: NodeJS.Timeout;
+  windowStart: number;
+  messageCount: number;
+}
+
 @WebSocketGateway({
   path: '/ws',
   cors: { origin: '*' },
@@ -28,18 +43,13 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   server: Server;
 
-  private readonly clients = new Map<
-    string,
-    {
-      socket: WebSocket;
-      sessions: Set<string>;
-      isAlive: boolean;
-      allowedSession: string | null;
-    }
-  >();
+  private readonly clients = new Map<string, WsClient>();
 
   private readonly logger = new FileLoggerService(WsGateway.name);
   private readonly HEARTBEAT_INTERVAL = 30000; // 30 detik
+  /** Batas pesan masuk per koneksi dalam satu jendela waktu */
+  private readonly MESSAGE_LIMIT = 20;
+  private readonly MESSAGE_WINDOW = 10000; // 10 detik
 
   constructor(private readonly sessions: SessionsService) {
     this.registerGlobalListeners();
@@ -50,19 +60,21 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const url = new URL(req.url, `http://${req.headers.host}`);
     const authRequired = process.env.WS_AUTH_REQUIRED !== 'false';
 
-    const device = authRequired
+    const auth = authRequired
       ? await this.authenticate(
           url.searchParams.get('token'),
           url.searchParams.get('clientId'),
         )
       : await this.sessions
           .find(url.searchParams.get('clientId') || '')
+          .then((session) => ({ session, exp: null }))
           .catch(() => null);
 
-    if (!device) {
+    if (!auth?.session) {
       client.close(1008, 'Unauthorized');
       return;
     }
+    const device = auth.session;
 
     // key unik per koneksi, biar beberapa tab untuk session yang sama tidak saling timpa
     const clientId = `${device.name}#${this.generateClientId()}`;
@@ -74,6 +86,16 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       isAlive: true,
       // mode auth: klien hanya boleh subscribe ke session miliknya
       allowedSession: authRequired ? device.name : null,
+      sessionId: device.id,
+      expiryTimer:
+        auth.exp === null
+          ? undefined
+          : setTimeout(
+              () => this.closeClient(clientId, 'Token expired'),
+              auth.exp * 1000 - Date.now(),
+            ),
+      windowStart: Date.now(),
+      messageCount: 0,
     });
 
     this.logger.log(`Client connected: ${clientId}`);
@@ -84,16 +106,21 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     });
 
     client.on('message', (raw: string) => {
+      if (!this.allowMessage(clientId)) return;
       if (raw === 'ping' || raw === 'pong') return;
 
       try {
         const parsed = JSON.parse(raw) as {
-          event: WebhookEvent;
-          data: Record<string, any>;
+          event: WebhookEvent | 'session.subscribe';
+          data?: Record<string, any>;
         };
 
+        if (parsed.event === 'session.subscribe') {
+          void this.handleSubscribe(client, parsed.data ?? {});
+        }
+
         if (parsed.event === 'session.created') {
-          void this.handleCreateSession(client, parsed.data);
+          void this.handleCreateSession(client, parsed.data ?? {});
         }
 
         if (parsed.event === 'session.connected') {
@@ -118,9 +145,83 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   handleDisconnect(client: WebSocket) {
     const clientId = client.id;
     if (clientId) {
-      this.clients.delete(clientId);
+      this.removeClient(clientId);
       this.logger.log(`Client disconnected: ${clientId}`);
     }
+  }
+
+  private removeClient(clientId: string) {
+    clearTimeout(this.clients.get(clientId)?.expiryTimer);
+    this.clients.delete(clientId);
+  }
+
+  /** Langsung dihapus dari daftar, supaya tidak menerima event selagi close handshake */
+  private closeClient(clientId: string, reason: string) {
+    const clientData = this.clients.get(clientId);
+    if (!clientData) return;
+
+    this.removeClient(clientId);
+    this.logger.log(`Koneksi ${clientId} ditutup: ${reason}`);
+    clientData.socket.close(1008, reason);
+  }
+
+  /** Batasi laju pesan; klien diberi tahu sekali per jendela waktu */
+  private allowMessage(clientId: string): boolean {
+    const clientData = this.clients.get(clientId);
+    if (!clientData) return false;
+
+    const now = Date.now();
+    if (now - clientData.windowStart >= this.MESSAGE_WINDOW) {
+      clientData.windowStart = now;
+      clientData.messageCount = 0;
+    }
+
+    clientData.messageCount++;
+    if (clientData.messageCount <= this.MESSAGE_LIMIT) return true;
+
+    if (clientData.messageCount === this.MESSAGE_LIMIT + 1) {
+      this.logger.warn(`Laju pesan ${clientId} melewati batas`);
+      this.sendToClient(clientData.socket, 'session.error', {
+        message: 'Terlalu banyak pesan, coba lagi nanti',
+      });
+    }
+    return false;
+  }
+
+  /** Terima event session tanpa memicu connect ke WhatsApp */
+  private async handleSubscribe(client: WebSocket, data: Record<string, any>) {
+    const clientData = this.clients.get(client.id);
+    if (!clientData) return;
+
+    const name: unknown = data.name ?? clientData.allowedSession;
+    if (typeof name !== 'string' || !name) {
+      return this.sendToClient(client, 'session.error', {
+        message: 'Missing session name',
+      });
+    }
+
+    if (clientData.allowedSession && clientData.allowedSession !== name) {
+      return this.sendToClient(client, 'session.error', {
+        message: 'Session tidak sesuai token',
+      });
+    }
+
+    const session = await this.sessions.find(name).catch(() => null);
+    if (!session) {
+      return this.sendToClient(client, 'session.error', {
+        message: 'Session not found',
+      });
+    }
+
+    clientData.sessions.add(session.name);
+    this.sendToClient(client, 'session.subscribed', {
+      session_id: session.id,
+      name: session.name,
+      engine: session.engine || 'unknown',
+      status: 'subscribed',
+      connected: session.connected,
+      timestamp: new Date(),
+    });
   }
 
   private async handleCreateSession(
@@ -208,7 +309,7 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private sendToClient(
     client: WebSocket,
-    event: WebhookEvent,
+    event: WsServerEvent,
     data: Record<string, any>,
   ) {
     try {
@@ -236,6 +337,14 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         this.broadcastEvent(event, payload);
       });
     });
+
+    wabot.on('session.access_revoked', ({ session_id }) => {
+      for (const [clientId, clientData] of this.clients.entries()) {
+        if (clientData.allowedSession && clientData.sessionId === session_id) {
+          this.closeClient(clientId, 'Session access revoked');
+        }
+      }
+    });
   }
 
   private broadcastEvent(event: WebhookEvent, payload: WebhookPayload) {
@@ -258,7 +367,7 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         if (!clientData.isAlive) {
           this.logger.log(`Terminating inactive client: ${clientId}`);
           clientData.socket.terminate();
-          this.clients.delete(clientId);
+          this.removeClient(clientId);
           continue;
         }
 
@@ -273,7 +382,7 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }, this.HEARTBEAT_INTERVAL);
   }
 
-  /** Verifikasi token (?token=), return session kalau valid */
+  /** Verifikasi token (?token=), return session & masa berlakunya kalau valid */
   private async authenticate(token: string | null, clientId: string | null) {
     const claims = token ? decodeWsToken(token) : null;
     if (!token || !claims || (clientId && clientId !== claims.name)) {
@@ -292,7 +401,7 @@ export class WsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return null;
     }
 
-    return session;
+    return { session, exp: claims.exp };
   }
 
   private generateClientId(): string {

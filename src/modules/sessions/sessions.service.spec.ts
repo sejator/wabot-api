@@ -5,8 +5,10 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { ConnectorRegistry } from 'src/common/interfaces/engines/connector-registry.service';
 import { EngineManager } from 'src/common/interfaces/engines/engine-manager';
 import { QrCacheService } from './qr-cache.service';
+import { CreateSessionDto } from './dto/create-session.dto';
 import { AuthStateDecryptionError } from 'src/common/utils/crypto.util';
 import { Connector } from 'src/common/types/session.type';
+import { wabot } from 'src/common/events/wabot.events';
 
 type AsyncFn = (...args: any[]) => Promise<any>;
 
@@ -19,6 +21,7 @@ describe('SessionsService', () => {
       findMany: jest.fn<AsyncFn>(),
       findUnique: jest.fn<AsyncFn>(),
       update: jest.fn<AsyncFn>(),
+      upsert: jest.fn<AsyncFn>(),
     },
     authKey: { deleteMany: jest.fn<AsyncFn>() },
   };
@@ -111,6 +114,52 @@ describe('SessionsService', () => {
 
       expect(engine.connect).toHaveBeenCalledTimes(1);
       expect(prisma.session.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('pencabutan akses WebSocket', () => {
+    const revoked = jest.fn();
+    const row = {
+      id: 's1',
+      name: 'satu',
+      attributes: { webhook_secret: 'lama' },
+      created_at: new Date(0),
+      updated_at: new Date(1),
+    };
+
+    beforeEach(() => {
+      wabot.on('session.access_revoked', revoked);
+      prisma.session.findUnique.mockResolvedValue(row);
+      prisma.session.update.mockResolvedValue(row);
+      prisma.session.upsert.mockResolvedValue(row);
+    });
+    afterEach(() => {
+      wabot.off('session.access_revoked', revoked);
+    });
+
+    const attrs = (webhook_secret: string) => ({
+      attributes: { webhook_secret } as CreateSessionDto['attributes'],
+    });
+
+    it('update hanya mencabut akses kalau secret berubah', async () => {
+      await service.update('s1', attrs('lama'));
+      expect(revoked).not.toHaveBeenCalled();
+      await service.update('s1', attrs('baru'));
+      expect(revoked).toHaveBeenCalledWith({ session_id: 's1' });
+    });
+
+    it('create pada session lama mencabut akses kalau secret berubah', async () => {
+      const dto = { name: 'satu', engine: 'baileys' as const };
+      await service.create({ ...dto, ...attrs('lama') });
+      expect(revoked).not.toHaveBeenCalled();
+      await service.create({ ...dto, ...attrs('baru') });
+      expect(revoked).toHaveBeenCalledTimes(1);
+    });
+
+    it('forceDelete mencabut akses', async () => {
+      prisma.authKey.deleteMany.mockResolvedValue({});
+      await service.forceDelete('s1');
+      expect(revoked).toHaveBeenCalledWith({ session_id: 's1' });
     });
   });
 

@@ -27,6 +27,7 @@ import {
 } from 'src/common/utils/crypto.util';
 import { decrementQuota, incrementQuota } from 'src/common/utils/quota.util';
 import { signWsToken } from 'src/common/utils/ws-token.util';
+import { wabot } from 'src/common/events/wabot.events';
 
 /**
  * SessionsService — lifecycle session untuk engine "baileys", "wwebjs",
@@ -242,6 +243,14 @@ export class SessionsService implements OnModuleInit {
         },
       });
 
+      if (existing) {
+        this.revokeAccessIfSecretChanged(
+          session.id,
+          existingAttributes,
+          mergedAttributes,
+        );
+      }
+
       // created_at === updated_at hanya persis setelah row baru dibuat
       const isNew =
         session.created_at.getTime() === session.updated_at.getTime();
@@ -281,6 +290,12 @@ export class SessionsService implements OnModuleInit {
         },
       });
 
+      this.revokeAccessIfSecretChanged(
+        id,
+        existingAttributes,
+        mergedAttributes,
+      );
+
       const connector = this.connectorRegistry.get(id);
       if (connector) {
         connector.sessionAttributes = updatedSession.attributes as Record<
@@ -295,6 +310,17 @@ export class SessionsService implements OnModuleInit {
     } catch (error) {
       this.logger.error(`Gagal update session ${id}: ${error}`);
       throw new InternalServerErrorException('Internal server error');
+    }
+  }
+
+  /** Token WebSocket ditandatangani webhook_secret, jadi ikut gugur saat diganti */
+  private revokeAccessIfSecretChanged(
+    session_id: string,
+    before: SessionAttributes,
+    after: SessionAttributes,
+  ): void {
+    if (before.webhook_secret !== after.webhook_secret) {
+      wabot.emit('session.access_revoked', { session_id });
     }
   }
 
@@ -442,6 +468,7 @@ export class SessionsService implements OnModuleInit {
       });
 
       this.connectorRegistry.unregister(session_id);
+      wabot.emit('session.access_revoked', { session_id });
 
       return { success: true, sessionId: session_id };
     } finally {
