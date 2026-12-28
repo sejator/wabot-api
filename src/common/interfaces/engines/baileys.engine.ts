@@ -1,6 +1,6 @@
 import { IEngine } from './engine.interface';
 import { AbstractEngine } from './abstract-engine';
-import { Prisma, Session } from 'generated/prisma';
+import { Session } from 'generated/prisma';
 import { Inject, Optional } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 import type Redlock from 'redlock';
@@ -15,7 +15,7 @@ import {
   DisconnectReason,
   isJidNewsletter,
 } from 'baileys';
-import type { BaileysEventMap, proto, WAVersion } from 'baileys';
+import type { BaileysEventMap, proto, WASocket, WAVersion } from 'baileys';
 import {
   BaileysConnector,
   SessionAttributes,
@@ -32,9 +32,27 @@ import { pino } from 'pino';
 import { WebhookService } from 'src/modules/webhook/webhook.service';
 import {
   MessagePayload,
+  SessionEvent,
   SessionPayload,
 } from 'src/common/types/wabot-event.types';
 import { wabot } from 'src/common/events/wabot.events';
+import { AuthStateDecryptionError } from 'src/common/utils/crypto.util';
+
+const RECONNECT_BASE_DELAY_MS = 5_000;
+const RECONNECT_MAX_DELAY_MS = 5 * 60_000;
+
+type ConnectResult =
+  { type: 'open' | 'closed' | 'timeout' } | { type: 'qr'; url: string };
+
+/** Socket milik satu session, termasuk yang masih menunggu scan QR */
+interface SocketHandle {
+  sessionId: string;
+  sock?: WASocket;
+  closed: boolean;
+  result: Promise<ConnectResult>;
+  /** Selesaikan connect(); hanya panggilan pertama yang berpengaruh */
+  finish: (result: ConnectResult) => void;
+}
 
 const transportLog =
   process.env.NODE_ENV === 'production'
@@ -56,7 +74,9 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
   readonly name = 'baileys';
 
   private qrRetryCounter = new Map<string, number>();
+  private readonly sockets = new Map<string, SocketHandle>();
   private readonly reconnectTimers = new Map<string, NodeJS.Timeout>();
+  private readonly reconnectAttempts = new Map<string, number>();
   private readonly qrTimeout =
     parseInt(process.env.QRCODE_TIME_OUT || '60', 10) * 1000;
   private readonly maxQrRetry = parseInt(
@@ -74,48 +94,171 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
     super(prisma, 'BaileysEngine');
   }
 
-  async connect(session: Session): Promise<SessionPayload> {
+  private buildPayload(
+    session: Session,
+    status: SessionPayload['status'],
+    extra: Partial<SessionPayload> = {},
+  ): SessionPayload {
+    return {
+      session_id: session.id,
+      name: session.name,
+      engine: session.engine || 'baileys',
+      status,
+      ...extra,
+      timestamp: formatDateTime(new Date()),
+    };
+  }
+
+  /** Kirim event session ke websocket dan webhook */
+  private publish(event: SessionEvent, payload: SessionPayload): void {
+    wabot.emit(event, payload);
+    this.webhook.webhookServerAdmin(event, payload).catch(() => {});
+  }
+
+  private createHandle(sessionId: string): SocketHandle {
+    let finish!: SocketHandle['finish'];
+    const result = new Promise<ConnectResult>((resolve) => {
+      finish = resolve;
+    });
+    const handle = { sessionId, closed: false, result, finish };
+    this.sockets.set(sessionId, handle);
+    return handle;
+  }
+
+  /** Lepas handle dari pelacakan & registry (langsung), lalu tutup socketnya */
+  private async detach(handle: SocketHandle): Promise<void> {
+    const { sessionId, sock } = handle;
+    handle.closed = true;
+    if (this.sockets.get(sessionId) === handle) this.sockets.delete(sessionId);
+    if (!sock) return;
+
+    if (this.connectorRegistry.peek(sessionId)?.wabot === sock) {
+      this.connectorRegistry.unregister(sessionId);
+    }
+    await destroyAllListeners(sock);
+  }
+
+  /** Jadwalkan reconnect dengan jeda yang membesar sampai batas maksimal */
+  private scheduleReconnect(sessionId: string, statusCode?: number): void {
+    if (this.connectorRegistry.isDeleting(sessionId)) return;
+
+    let wait = RECONNECT_BASE_DELAY_MS;
+    // 515 adalah bagian normal dari login setelah scan QR, bukan kegagalan
+    if (statusCode !== (DisconnectReason.restartRequired as number)) {
+      const attempt = this.reconnectAttempts.get(sessionId) ?? 0;
+      wait = Math.min(wait * 2 ** attempt, RECONNECT_MAX_DELAY_MS);
+      this.reconnectAttempts.set(sessionId, attempt + 1);
+    }
+
+    this.logger.warn(
+      `Reconnecting session ${sessionId} after ${wait / 1000}s...`,
+    );
+    clearTimeout(this.reconnectTimers.get(sessionId));
+    const timer = setTimeout(() => {
+      void this.runReconnect(sessionId, timer);
+    }, wait);
+    this.reconnectTimers.set(sessionId, timer);
+  }
+
+  private async runReconnect(
+    sessionId: string,
+    timer: NodeJS.Timeout,
+  ): Promise<void> {
+    let connecting = false;
+    try {
+      // baca ulang: atribut bisa berubah sejak koneksi sebelumnya
+      const session = await this.prisma.session.findUnique({
+        where: { id: sessionId },
+      });
+
+      // timer dilepas oleh stop() atau connect manual selagi membaca DB
+      if (this.reconnectTimers.get(sessionId) !== timer) return;
+      this.reconnectTimers.delete(sessionId);
+
+      if (!session || this.connectorRegistry.isDeleting(sessionId)) {
+        this.reconnectAttempts.delete(sessionId);
+        this.logger.warn(`Reconnect dibatalkan, session ${sessionId} dihapus`);
+        return;
+      }
+
+      connecting = true;
+      await this.connect(session);
+    } catch (err) {
+      this.logger.error(`Reconnect session ${sessionId} gagal: ${err}`);
+      // masalah key, percuma dicoba lagi
+      if (err instanceof AuthStateDecryptionError) return;
+
+      // jangan jadwalkan kalau sudah dibatalkan atau dijadwalkan pihak lain
+      const current = this.reconnectTimers.get(sessionId);
+      const stillOurs = connecting
+        ? !current && !this.sockets.has(sessionId)
+        : current === timer;
+      if (stillOurs) {
+        this.scheduleReconnect(sessionId);
+      }
+    }
+  }
+
+  protected async openConnection(session: Session): Promise<SessionPayload> {
     if (this.connectorRegistry.isDeleting(session.id)) {
       this.logger.warn(`Skip connect() session ${session.id} sedang dihapus`);
 
-      const payload: SessionPayload = {
-        session_id: session.id,
-        name: session.name,
-        engine: session.engine || 'baileys',
-        status: 'disconnected',
-        timestamp: formatDateTime(new Date()),
-      };
-
-      wabot.emit('session.disconnected', payload);
-      this.webhook
-        .webhookServerAdmin('session.disconnected', payload)
-        .catch(() => {});
-
+      const payload = this.buildPayload(session, 'disconnected');
+      this.publish('session.disconnected', payload);
       return payload;
     }
 
+    // Yang sudah tersambung tidak diganti
+    if (this.connectorRegistry.get(session.id)) {
+      return this.buildPayload(session, 'connected');
+    }
+
+    // Handle baru dipasang sebelum await pertama supaya stop() bisa membatalkan
+    const previous = this.sockets.get(session.id);
+    const handle = this.createHandle(session.id);
+
+    try {
+      if (previous) {
+        this.logger.warn(`Menutup socket lama session ${session.id}`);
+        await this.detach(previous);
+      }
+      await this.startSocket(session, handle);
+    } catch (err) {
+      // sudah dihentikan stop(): bukan kegagalan connect
+      if (handle.closed) return this.buildPayload(session, 'disconnected');
+      void this.detach(handle);
+      throw err;
+    }
+
+    const result = await handle.result;
+    switch (result.type) {
+      case 'open':
+        return this.buildPayload(session, 'connected');
+      case 'timeout':
+        return this.buildPayload(session, 'qr_timeout');
+      case 'closed':
+        return this.buildPayload(session, 'disconnected');
+      case 'qr': {
+        const payload = this.buildPayload(session, 'qr_generated', {
+          qrCodeUrl: result.url,
+          timeout: parseInt(process.env.QRCODE_TIME_OUT || '60', 10) - 3, // untuk sinyal ke client
+        });
+        this.publish('session.qr_generated', payload);
+        return payload;
+      }
+    }
+  }
+
+  /** Buat socket dan pasang listener; hasilnya dilaporkan lewat handle.finish */
+  private async startSocket(
+    session: Session,
+    handle: SocketHandle,
+  ): Promise<void> {
     const { state, saveCreds } = await useBaileysAuthState(
       this.prisma,
       session.id,
       this.redlock,
     );
-
-    // Bersihkan listener lama jika ada
-    const existingConnector = this.connectorRegistry.get(session.id);
-    if (existingConnector) {
-      this.logger.warn(`Cleaning up old listeners & socket for ${session.id}`);
-
-      try {
-        await destroyAllListeners(existingConnector.wabot);
-        await existingConnector.wabot.logout().catch(() => {});
-      } catch (err) {
-        this.logger.error(
-          `Failed to destroy existing session ${session.id}: ${err}`,
-        );
-      }
-
-      this.connectorRegistry.unregister(session.id);
-    }
 
     // default version whatsapp
     let versionWhatsapp: WAVersion = [2, 3000, 1027934701];
@@ -136,6 +279,13 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
       versionInfo,
     ];
 
+    // stop() dipanggil selagi menyiapkan koneksi
+    if (handle.closed) return;
+
+    // Socket baru menggantikan reconnect yang tertunda
+    clearTimeout(this.reconnectTimers.get(session.id));
+    this.reconnectTimers.delete(session.id);
+
     // Reset counter setiap kali mencoba connect baru
     this.qrRetryCounter.set(session.id, 0);
 
@@ -153,6 +303,7 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
       browser,
       logger: baileysLogger,
     });
+    handle.sock = sock;
 
     // Save credentials
     sock.ev.on('creds.update', () => {
@@ -171,419 +322,348 @@ export class BaileysEngine extends AbstractEngine implements IEngine {
       wabot.emit('session.synchronized', payload);
     });
 
-    const qrCodePromise = new Promise<string | null>((resolve) => {
-      const timeout = setTimeout(() => {
-        this.logger.warn(`QR code timeout for session ${session.id}`);
-        resolve(null);
-      }, this.qrTimeout);
+    const timeout = setTimeout(() => {
+      if (handle.closed) return;
+      this.logger.warn(`Connect timeout for session ${session.id}`);
+      void this.detach(handle);
 
-      // Fungsi untuk menangani pembaruan koneksi
-      const handleConnectionUpdate = async (
-        update: BaileysEventMap['connection.update'],
-      ) => {
-        if (this.connectorRegistry.isDeleting(session.id)) {
+      if (state.creds.me) {
+        // sudah pernah login: bukan masalah QR, coba lagi
+        this.scheduleReconnect(session.id);
+        handle.finish({ type: 'closed' });
+      } else {
+        this.publish(
+          'session.qr_timeout',
+          this.buildPayload(session, 'qr_timeout'),
+        );
+        handle.finish({ type: 'timeout' });
+      }
+    }, this.qrTimeout);
+    void handle.result.then(() => clearTimeout(timeout));
+
+    // Fungsi untuk menangani pembaruan koneksi
+    const handleConnectionUpdate = async (
+      update: BaileysEventMap['connection.update'],
+    ) => {
+      if (handle.closed) return;
+      if (this.connectorRegistry.isDeleting(session.id)) {
+        this.logger.warn(
+          `Ignore connection.update session ${session.id} sedang dihapus`,
+        );
+        return;
+      }
+
+      const { connection, lastDisconnect, qr } = update;
+
+      // Jika ada QR baru yang dihasilkan
+      if (qr) {
+        // Update counter
+        const currentRetry = this.qrRetryCounter.get(session.id) ?? 0;
+        this.qrRetryCounter.set(session.id, currentRetry + 1);
+
+        this.logger.log(
+          `QR generated for session ${session.id}, attempt ${currentRetry + 1}`,
+        );
+
+        // Cek jika sudah melebihi max retry
+        if (currentRetry + 1 > this.maxQrRetry) {
           this.logger.warn(
-            `Ignore connection.update session ${session.id} sedang dihapus`,
+            `QR timeout for session ${session.id} after ${this.qrTimeout / 1000}s (max retries: ${this.maxQrRetry})`,
           );
+
+          void this.detach(handle);
+          this.qrRetryCounter.delete(session.id);
+          this.reconnectAttempts.delete(session.id);
+          this.publish(
+            'session.qr_timeout',
+            this.buildPayload(session, 'qr_timeout'),
+          );
+          handle.finish({ type: 'timeout' });
           return;
         }
 
-        const { connection, lastDisconnect, qr } = update;
-
-        // Jika ada QR baru yang dihasilkan
-        if (qr) {
-          // Update counter
-          const currentRetry = this.qrRetryCounter.get(session.id) ?? 0;
-          this.qrRetryCounter.set(session.id, currentRetry + 1);
-
-          this.logger.log(
-            `QR generated for session ${session.id}, attempt ${currentRetry + 1}`,
-          );
-
-          // Cek jika sudah melebihi max retry
-          if (currentRetry + 1 > this.maxQrRetry) {
-            this.logger.warn(
-              `QR timeout for session ${session.id} after ${this.qrTimeout / 1000}s (max retries: ${this.maxQrRetry})`,
-            );
-
-            await destroyAllListeners(sock);
-            this.qrRetryCounter.delete(session.id);
-            // Emit session.qr_timeout event
-            const payload = {
-              session_id: session.id,
-              name: session.name,
-              engine: session.engine || 'baileys',
-              status: 'qr_timeout',
-              timestamp: formatDateTime(new Date()),
-            } as SessionPayload;
-
-            wabot.emit('session.qr_timeout', payload);
-            this.webhook
-              .webhookServerAdmin('session.qr_timeout', payload)
-              .catch(() => {});
-
-            clearTimeout(timeout);
-            resolve(null);
-            return;
+        try {
+          const url = await QRCode.toDataURL(qr);
+          if (
+            process.env.QRCODE_TERMINAL === 'true' &&
+            process.env.NODE_ENV !== 'production'
+          ) {
+            const qrcodeTerminal = (await import('qrcode-terminal')).default;
+            this.logger.log('Scan the QR code below:');
+            qrcodeTerminal.generate(qr, { small: true });
           }
-
-          try {
-            const url = await QRCode.toDataURL(qr);
-            if (
-              process.env.QRCODE_TERMINAL === 'true' &&
-              process.env.NODE_ENV !== 'production'
-            ) {
-              const qrcodeTerminal = (await import('qrcode-terminal')).default;
-              this.logger.log('Scan the QR code below:');
-              qrcodeTerminal.generate(qr, { small: true });
-            }
-            clearTimeout(timeout);
-            resolve(url);
-          } catch (error) {
-            this.logger.error(`Failed to generate QR code: ${error}`);
-            // event QR error
-            const payload = {
-              session_id: session.id,
-              name: session.name,
-              engine: session.engine || 'baileys',
-              status: 'error',
-              timestamp: formatDateTime(new Date()),
+          handle.finish({ type: 'qr', url });
+        } catch (error) {
+          this.logger.error(`Failed to generate QR code: ${error}`);
+          void this.detach(handle);
+          this.publish(
+            'session.error',
+            this.buildPayload(session, 'error', {
               message: 'Failed to generate QR code',
-            } as SessionPayload;
-
-            wabot.emit('session.error', payload);
-            this.webhook
-              .webhookServerAdmin('session.error', payload)
-              .catch(() => {});
-
-            clearTimeout(timeout);
-            resolve(null);
-          }
+            }),
+          );
+          handle.finish({ type: 'closed' });
         }
+      }
 
-        // Jika koneksi terbuka -> tandai sebagai connected
-        if (connection === 'open') {
-          if (this.connectorRegistry.isDeleting(session.id)) return;
-          await this.prisma.session.update({
+      // Jika koneksi terbuka -> daftarkan dan tandai sebagai connected
+      if (connection === 'open') {
+        this.qrRetryCounter.delete(session.id);
+        this.reconnectAttempts.delete(session.id);
+
+        let attributes = session.attributes;
+        try {
+          const updated = await this.prisma.session.update({
             where: { id: session.id },
             data: { connected: true },
           });
-          this.logger.log(`Session connected: ${session.id}`);
-          this.qrRetryCounter.delete(session.id);
-
-          // event session.connected
-          const payload = {
-            session_id: session.id,
-            name: session.name,
-            engine: session.engine || 'baileys',
-            status: 'connected',
-            timestamp: formatDateTime(new Date()),
-          } as SessionPayload;
-
-          wabot.emit('session.connected', payload);
-          this.webhook
-            .webhookServerAdmin('session.connected', payload)
-            .catch(() => {});
-
-          clearTimeout(timeout);
-          resolve(null);
+          attributes = updated.attributes;
+        } catch (err) {
+          this.logger.error(
+            `Gagal menyimpan status connected ${session.id}: ${err}`,
+          );
         }
+        // koneksi bisa tertutup atau dihentikan selagi menulis DB
+        if (handle.closed) return;
 
-        // Jika koneksi ditutup -> bersihkan dan coba reconnect jika bukan logout
-        if (connection === 'close') {
-          if (this.connectorRegistry.isDeleting(session.id)) return;
+        this.connectorRegistry.register({
+          engine: 'baileys',
+          wabot: sock,
+          sessionId: session.id,
+          sessionName: session.name,
+          sessionAttributes: attributes as SessionAttributes,
+          isConnected: () => !!sock.user && sock.ws.isOpen,
+        });
+        this.logger.log(`Session connected: ${session.id}`);
 
-          // Bersihkan semua listener agar tidak leak
+        this.publish(
+          'session.connected',
+          this.buildPayload(session, 'connected'),
+        );
+        handle.finish({ type: 'open' });
+      }
+
+      // Jika koneksi ditutup -> bersihkan, lalu tentukan perlu reconnect atau tidak
+      if (connection === 'close') {
+        void this.detach(handle);
+
+        const statusCode = (lastDisconnect?.error as Boom | undefined)?.output
+          ?.statusCode;
+
+        if (statusCode === (DisconnectReason.loggedOut as number)) {
+          this.reconnectAttempts.delete(session.id);
+          this.logger.warn(`Session logged out: ${session.id}`);
+
           try {
-            await destroyAllListeners(sock);
-          } catch (err) {
-            this.logger.warn(
-              `Failed to destroy socket for ${session.id}: ${err}`,
-            );
-          }
-
-          // Deteksi apakah logout atau koneksi putus biasa
-          const shouldReconnect =
-            (lastDisconnect?.error as Boom)?.output?.statusCode !==
-            (DisconnectReason.loggedOut as number);
-
-          if (shouldReconnect) {
-            // Jadwalkan reconnect
-            this.logger.warn(`Reconnecting session ${session.id} after 5s...`);
-            clearTimeout(this.reconnectTimers.get(session.id));
-            const timer = setTimeout(() => {
-              this.reconnectTimers.delete(session.id);
-              if (!this.connectorRegistry.isDeleting(session.id)) {
-                void this.connect(session);
-              } else {
-                this.logger.warn(
-                  `Reconnect dibatalkan session ${session.id} sedang dihapus`,
-                );
-              }
-            }, 5000);
-            this.reconnectTimers.set(session.id, timer);
-          } else {
-            // Kalau logout manual: bersihkan dari DB dan registry
-            await this.prisma.session.update({
-              where: { id: session.id },
-              data: { connected: false, auth_state: Prisma.DbNull },
-            });
-
-            // destroy tabel auth_keys, pre_keys, sessions
+            await this.updateSessionConnectedState(session.id, false);
             await this.prisma.authKey.deleteMany({
               where: { session_id: session.id },
             });
-
-            this.connectorRegistry.unregister(session.id);
-            this.logger.warn(`Session logged out: ${session.id}`);
-
-            const payload: SessionPayload = {
-              session_id: session.id,
-              name: session.name,
-              engine: session.engine || 'baileys',
-              status: 'disconnected',
-              timestamp: formatDateTime(new Date()),
-            };
-
-            wabot.emit('session.disconnected', payload);
-            this.webhook
-              .webhookServerAdmin('session.disconnected', payload)
-              .catch(() => {});
-          }
-
-          clearTimeout(timeout);
-          resolve(null);
-        }
-      };
-
-      // Fungsi untuk menangani incoming messages (bisa digunakan untuk auto-reply, chatbot, dll)
-      const handleMessagesUpsert = async (
-        events: BaileysEventMap['messages.upsert'],
-      ) => {
-        // Hanya proses tipe 'notify' ('append' untuk pesan lama saat sinkronisasi)
-        if (events.type !== 'notify') return;
-
-        // Hanya proses pesan baru
-        for (const msg of events.messages) {
-          if (
-            msg.message?.conversation ||
-            msg.message?.extendedTextMessage?.text
-          ) {
-            const text =
-              msg.message?.conversation ||
-              msg.message?.extendedTextMessage?.text;
-
-            if (
-              !msg.key.fromMe &&
-              !isJidNewsletter(msg.key?.remoteJid || undefined)
-            ) {
-              // siapkan payload untuk webhook
-              const messageTimestamp = new Date();
-
-              const payload: MessagePayload = {
-                id: msg.key.id!,
-                session_id: session.id,
-                name: session.name,
-                engine: session.engine || 'baileys',
-                from: msg.key.remoteJid!,
-                body: text,
-                content_type: 'chat',
-                direction: 'incoming',
-                created_at: formatDateTime(messageTimestamp),
-                updated_at: formatDateTime(messageTimestamp),
-              };
-
-              // cache untuk quoted di /send/reply
-              cacheIncomingMessage(this.redis, session.id, msg).catch((err) => {
-                this.logger.warn(
-                  `Gagal cache pesan masuk ${msg.key.id}: ${(err as Error).message}`,
-                );
-              });
-
-              // webhook asinkron lewat queue; balasan dikirim client via /send/reply
-              await this.webhook.incomingMessage(
-                'message.incoming',
-                session.id,
-                payload,
-              );
-
-              await sock.sendPresenceUpdate('unavailable').catch(() => {});
-            }
-          }
-        }
-      };
-
-      // Fungsi untuk update message status (delivered, read)
-      const handleMessageUpdate = async (
-        events: BaileysEventMap['messages.update'],
-      ) => {
-        for (const { key, update } of events) {
-          // Lewatkan jika tidak ada status atau ini adalah update polling (bukan status message biasa)
-          if (update.status === undefined || update.pollUpdates) continue;
-
-          const newStatus = mapBaileysStatusMessage(
-            update.status as proto.WebMessageInfo.Status,
-          );
-
-          const data: Record<string, any> = {
-            status: newStatus,
-          };
-
-          if (newStatus === 'delivered') {
-            data.delivered_at = new Date();
-          } else if (newStatus === 'read') {
-            data.read_at = new Date();
-          }
-
-          try {
-            await this.prisma.message.updateMany({
-              where: {
-                session_id: session.id,
-                message_id: key.id,
-              },
-              data,
-            });
-
-            const message = await this.prisma.message.findFirst({
-              where: {
-                session_id: session.id,
-                message_id: key.id!,
-              },
-            });
-            if (!message) continue;
-
-            const payload = {
-              id: message.id,
-              session_id: session.id,
-              name: session.name,
-              engine: session.engine || 'baileys',
-              status: message.status,
-              to: message.to,
-              content_type: message.content_type,
-              direction: message.direction,
-              error_message: message.error_message,
-              read_at: formatDateTime(message.read_at),
-              delivered_at: formatDateTime(message.delivered_at),
-              created_at: formatDateTime(message.created_at),
-              updated_at: formatDateTime(message.updated_at),
-            } as MessagePayload;
-
-            this.webhook
-              .statusMessage('message.updated', payload)
-              .catch(() => {});
           } catch (err) {
             this.logger.error(
-              `Gagal memperbarui status pesan ${key.id} : ${err}`,
+              `Gagal membersihkan auth session ${session.id}: ${err}`,
             );
           }
+
+          this.publish(
+            'session.disconnected',
+            this.buildPayload(session, 'disconnected'),
+          );
+        } else if (
+          statusCode === (DisconnectReason.connectionReplaced as number)
+        ) {
+          // Dipakai koneksi lain; reconnect hanya membuat keduanya saling mengganti
+          this.reconnectAttempts.delete(session.id);
+          this.logger.warn(
+            `Session ${session.id} digantikan koneksi lain, tidak di-reconnect`,
+          );
+          this.publish(
+            'session.disconnected',
+            this.buildPayload(session, 'disconnected'),
+          );
+        } else {
+          this.scheduleReconnect(session.id, statusCode);
         }
-      };
 
-      // Event listeners
-      sock.ev.on('connection.update', (update) => {
-        void handleConnectionUpdate(update);
-      });
+        handle.finish({ type: 'closed' });
+      }
+    };
 
-      sock.ev.on('messages.upsert', (messages) => {
-        void handleMessagesUpsert(messages);
-      });
+    // Fungsi untuk menangani incoming messages (bisa digunakan untuk auto-reply, chatbot, dll)
+    const handleMessagesUpsert = async (
+      events: BaileysEventMap['messages.upsert'],
+    ) => {
+      // Hanya proses tipe 'notify' ('append' untuk pesan lama saat sinkronisasi)
+      if (events.type !== 'notify') return;
 
-      sock.ev.on('messages.update', (messages) => {
-        void handleMessageUpdate(messages);
-      });
+      // Hanya proses pesan baru
+      for (const msg of events.messages) {
+        if (
+          msg.message?.conversation ||
+          msg.message?.extendedTextMessage?.text
+        ) {
+          const text =
+            msg.message?.conversation || msg.message?.extendedTextMessage?.text;
 
-      // TODO: masih debugging untuk event message update
-      sock.ev.on('message-receipt.update', (receipt) => {
-        this.logger.debug(`message.receipt event: ${JSON.stringify(receipt)}`);
-      });
+          if (
+            !msg.key.fromMe &&
+            !isJidNewsletter(msg.key?.remoteJid || undefined)
+          ) {
+            // siapkan payload untuk webhook
+            const messageTimestamp = new Date();
 
-      sock.ev.on('messages.media-update', (media) => {
-        this.logger.debug(
-          `messages.media-update event: ${JSON.stringify(media)}`,
+            const payload: MessagePayload = {
+              id: msg.key.id!,
+              session_id: session.id,
+              name: session.name,
+              engine: session.engine || 'baileys',
+              from: msg.key.remoteJid!,
+              body: text,
+              content_type: 'chat',
+              direction: 'incoming',
+              created_at: formatDateTime(messageTimestamp),
+              updated_at: formatDateTime(messageTimestamp),
+            };
+
+            // cache untuk quoted di /send/reply
+            cacheIncomingMessage(this.redis, session.id, msg).catch((err) => {
+              this.logger.warn(
+                `Gagal cache pesan masuk ${msg.key.id}: ${(err as Error).message}`,
+              );
+            });
+
+            // webhook asinkron lewat queue; balasan dikirim client via /send/reply
+            await this.webhook.incomingMessage(
+              'message.incoming',
+              session.id,
+              payload,
+            );
+
+            await sock.sendPresenceUpdate('unavailable').catch(() => {});
+          }
+        }
+      }
+    };
+
+    // Fungsi untuk update message status (delivered, read)
+    const handleMessageUpdate = async (
+      events: BaileysEventMap['messages.update'],
+    ) => {
+      for (const { key, update } of events) {
+        // Lewatkan jika tidak ada status atau ini adalah update polling (bukan status message biasa)
+        if (update.status === undefined || update.pollUpdates) continue;
+
+        const newStatus = mapBaileysStatusMessage(
+          update.status as proto.WebMessageInfo.Status,
         );
-      });
 
-      sock.ev.on('messages.delete', (message) => {
-        this.logger.debug(`messages.delete event: ${JSON.stringify(message)}`);
-      });
+        const data: Record<string, any> = {
+          status: newStatus,
+        };
 
-      // end of event listeners
+        if (newStatus === 'delivered') {
+          data.delivered_at = new Date();
+        } else if (newStatus === 'read') {
+          data.read_at = new Date();
+        }
+
+        try {
+          await this.prisma.message.updateMany({
+            where: {
+              session_id: session.id,
+              message_id: key.id,
+            },
+            data,
+          });
+
+          const message = await this.prisma.message.findFirst({
+            where: {
+              session_id: session.id,
+              message_id: key.id!,
+            },
+          });
+          if (!message) continue;
+
+          const payload = {
+            id: message.id,
+            session_id: session.id,
+            name: session.name,
+            engine: session.engine || 'baileys',
+            status: message.status,
+            to: message.to,
+            content_type: message.content_type,
+            direction: message.direction,
+            error_message: message.error_message,
+            read_at: formatDateTime(message.read_at),
+            delivered_at: formatDateTime(message.delivered_at),
+            created_at: formatDateTime(message.created_at),
+            updated_at: formatDateTime(message.updated_at),
+          } as MessagePayload;
+
+          this.webhook
+            .statusMessage('message.updated', payload)
+            .catch(() => {});
+        } catch (err) {
+          this.logger.error(
+            `Gagal memperbarui status pesan ${key.id} : ${err}`,
+          );
+        }
+      }
+    };
+
+    // Event listeners
+    sock.ev.on('connection.update', (update) => {
+      void handleConnectionUpdate(update);
     });
 
-    const qrCodeUrl = await qrCodePromise;
+    sock.ev.on('messages.upsert', (messages) => {
+      void handleMessagesUpsert(messages);
+    });
 
-    if (sock.user || !qrCodeUrl) {
-      // Sudah terhubung
-      const connector: BaileysConnector = {
-        engine: 'baileys',
-        wabot: sock,
-        sessionId: session.id,
-        sessionName: session.name,
-        sessionAttributes: session.attributes as SessionAttributes,
-        isConnected: () => !!sock?.user && sock.ws.isOpen,
-      };
+    sock.ev.on('messages.update', (messages) => {
+      void handleMessageUpdate(messages);
+    });
 
-      if (!this.connectorRegistry.isDeleting(session.id)) {
-        this.connectorRegistry.register(connector);
-        this.logger.log(
-          `Session ${session.id} registered in connector registry.`,
-        );
-      } else {
-        this.logger.warn(`Skip register session ${session.id} sedang dihapus`);
-      }
-      this.logger.log(
-        `Session ${session.id} registered in connector registry.`,
+    // TODO: masih debugging untuk event message update
+    sock.ev.on('message-receipt.update', (receipt) => {
+      this.logger.debug(`message.receipt event: ${JSON.stringify(receipt)}`);
+    });
+
+    sock.ev.on('messages.media-update', (media) => {
+      this.logger.debug(
+        `messages.media-update event: ${JSON.stringify(media)}`,
       );
+    });
 
-      // event session.connected
-      const payload = {
-        session_id: session.id,
-        name: session.name,
-        engine: session.engine || 'baileys',
-        status: 'connected',
-        timestamp: formatDateTime(new Date()),
-      } as SessionPayload;
+    sock.ev.on('messages.delete', (message) => {
+      this.logger.debug(`messages.delete event: ${JSON.stringify(message)}`);
+    });
 
-      // emit ke websocket dan webhook
-      wabot.emit('session.connected', payload);
-      this.webhook
-        .webhookServerAdmin('session.connected', payload)
-        .catch(() => {});
-
-      return payload;
-    }
-
-    // event QR generated
-    const payload = {
-      session_id: session.id,
-      name: session.name,
-      engine: session.engine || 'baileys',
-      status: 'qr_generated',
-      qrCodeUrl: qrCodeUrl,
-      timeout: parseInt(process.env.QRCODE_TIME_OUT || '60', 10) - 3, // untuk sinyal ke client
-      timestamp: formatDateTime(new Date()),
-    } as SessionPayload;
-
-    // emit ke websocket dan webhook
-    wabot.emit('session.qr_generated', payload);
-    this.webhook
-      .webhookServerAdmin('session.qr_generated', payload)
-      .catch(() => {});
-
-    return payload;
+    // end of event listeners
   }
 
   async stop(sessionId: string) {
     // batalkan reconnect tertunda agar session tidak tersambung lagi
-    clearTimeout(this.reconnectTimers.get(sessionId));
+    const timer = this.reconnectTimers.get(sessionId);
+    clearTimeout(timer);
     this.reconnectTimers.delete(sessionId);
+    this.reconnectAttempts.delete(sessionId);
 
+    // handle juga mencakup socket yang masih menunggu scan QR
+    const handle = this.sockets.get(sessionId);
     const connector = this.connectorRegistry.peek(sessionId);
-    if (!connector) return;
+    if (!connector && !handle && !timer) return;
 
+    const sock = handle?.sock ?? connector?.wabot;
     try {
-      await destroyAllListeners(connector.wabot);
-      await connector.wabot.logout();
+      if (handle) {
+        const closing = this.detach(handle);
+        handle.finish({ type: 'closed' });
+        await closing;
+      } else if (sock) {
+        await destroyAllListeners(sock);
+      }
+      await sock?.logout();
     } catch (err) {
       this.logger.error(`Error stopping session ${sessionId}: ${err}`);
     }

@@ -280,7 +280,7 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
     }
   }
 
-  async connect(session: Session): Promise<SessionPayload> {
+  protected async openConnection(session: Session): Promise<SessionPayload> {
     const sessionId = session.id;
     const sessionName = session.name;
     const versionInfo = await getAppVersion();
