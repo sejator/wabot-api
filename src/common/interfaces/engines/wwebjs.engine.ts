@@ -14,11 +14,7 @@ import { REDLOCK } from 'src/modules/redis/redis.module';
 import type { Client, Message, MessageAck } from 'whatsapp-web.js';
 import WWebJS from 'whatsapp-web.js';
 import QRCode from 'qrcode';
-import {
-  formatDateTime,
-  getAppVersion,
-  stringifyError,
-} from 'src/common/utils/general.util';
+import { formatDateTime, stringifyError } from 'src/common/utils/general.util';
 import * as path from 'path';
 import {
   MessagePayload,
@@ -267,12 +263,10 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
   protected async openConnection(session: Session): Promise<SessionPayload> {
     const sessionId = session.id;
     const sessionName = session.name;
-    const versionInfo = await getAppVersion();
 
     const client = new WWebJS.Client({
       authTimeoutMs: this.qrTimeout,
       qrMaxRetries: this.maxQrRetry,
-      deviceName: `SendNotif v${versionInfo}`,
       authStrategy: new WWebJS.LocalAuth({
         clientId: sessionId,
         dataPath: process.env.WABOT_SESSION_PATH || './.wabot_auth',
