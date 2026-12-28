@@ -32,6 +32,7 @@ import { ConnectorRegistry } from '../engines/connector-registry.service';
 import { WppConnectConnector } from 'src/common/types/session.type';
 import { MessagePayload } from 'src/common/types/wabot-event.types';
 import { WebhookService } from 'src/modules/webhook/webhook.service';
+import { downloadMedia, toDataUri } from 'src/common/utils/media.util';
 import { isString } from 'class-validator';
 import { Whatsapp } from '@wppconnect-team/wppconnect';
 
@@ -283,12 +284,13 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
     try {
       if (messageDelay > 0) await delay(messageDelay);
 
+      const media = await downloadMedia(dto.image, 'image');
       await this.sendTyping(wabot, jid, 'image');
 
-      const result = await wabot.sendImage(
+      const result = await wabot.sendImageFromBase64(
         jid,
-        dto.image,
-        undefined,
+        toDataUri(media),
+        media.filename,
         dto.caption ?? '',
       );
 
@@ -405,11 +407,12 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
     try {
       if (messageDelay > 0) await delay(messageDelay);
 
+      const media = await downloadMedia(dto.video, 'video');
       await this.sendTyping(wabot, jid, 'video');
       // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
       const send = await wabot.sendFile(
         jid,
-        dto.video,
+        toDataUri(media),
         'video',
         dto.caption ?? '',
       );
@@ -539,10 +542,11 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
         }
       }
 
+      const media = await downloadMedia(dto.document);
       // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
       const send = await wabot.sendFile(
         jid,
-        dto.document,
+        toDataUri(media),
         filename,
         dto.caption ?? '',
       );
@@ -869,7 +873,11 @@ export class WppConnectMessageEngine extends AbstractMessageEngine {
     try {
       if (messageDelay > 0) await delay(messageDelay);
 
-      const result = (await wabot.sendImageAsSticker(jid, dto.sticker)) as {
+      const media = await downloadMedia(dto.sticker, 'image');
+      const result = (await wabot.sendImageAsSticker(
+        jid,
+        toDataUri(media),
+      )) as {
         id: string;
       };
 
