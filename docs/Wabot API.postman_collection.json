@@ -476,7 +476,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n    \"success\": false,\n    \"code\": 503,\n    \"message\": \"Internal server error\"\n}"
+              "body": "{\n    \"success\": false,\n    \"code\": 503,\n    \"message\": \"Layanan sedang tidak tersedia, coba lagi nanti\"\n}"
             }
           ]
         },

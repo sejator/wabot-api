@@ -628,7 +628,11 @@ async function main() {
       ok('DELETE 200', stopped.status === 200, JSON.stringify(stopped));
 
       const open = await a.api('POST', `/sessions/${id}/open`);
-      ok('open 503', open.status === 503, open);
+      ok(
+        'open 503 dengan pesan untuk klien',
+        open.status === 503 && open.message?.startsWith('Layanan'),
+        open,
+      );
 
       // koneksi yang masih hidup akan mengambil lagi lease tiap 10 detik
       redisServer = startRedis(redisPort);

@@ -33,6 +33,7 @@ import { decrementQuota, incrementQuota } from 'src/common/utils/quota.util';
 import { signWsToken } from 'src/common/utils/ws-token.util';
 import { wabot } from 'src/common/events/wabot.events';
 import { SessionPayload } from 'src/common/types/wabot-event.types';
+import { PublicServiceUnavailableException } from 'src/common/exceptions/public-service-unavailable.exception';
 import { WebhookService } from 'src/modules/webhook/webhook.service';
 import {
   AbstractEngine,
@@ -460,7 +461,14 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
     const engineName = session.engine ?? 'baileys';
     const engine = this.engineRegistry.get(engineName);
     if (engineName === 'baileys') {
-      await this.lease.assertNotHeldElsewhere(session_id);
+      try {
+        await this.lease.assertNotHeldElsewhere(session_id);
+      } catch (err) {
+        if (err instanceof ServiceUnavailableException) {
+          throw new PublicServiceUnavailableException();
+        }
+        throw err;
+      }
     }
 
     // Keadaan bisa berubah selama menunggu lease. Mulai dari sini tanpa await,

@@ -168,11 +168,18 @@ describe('SessionsService', () => {
     });
 
     it.each([
-      [409, new ConflictException()],
-      [503, new ServiceUnavailableException()],
-    ])('lease gagal dicek: %i', async (status, error) => {
+      [409, 'dipegang', new ConflictException('dipegang')],
+      [
+        503,
+        'Layanan sedang tidak tersedia, coba lagi nanti',
+        new ServiceUnavailableException('Redis tidak tersedia'),
+      ],
+    ])('lease gagal dicek: %i', async (status, message, error) => {
       lease.assertNotHeldElsewhere.mockRejectedValue(error);
-      await expect(service.open('s1')).rejects.toMatchObject({ status });
+      await expect(service.open('s1')).rejects.toMatchObject({
+        status,
+        message,
+      });
       await flush();
       expect(engine.connect).not.toHaveBeenCalled();
       expect(errors).toHaveLength(0);
