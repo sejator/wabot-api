@@ -8,7 +8,9 @@ import {
   Post,
   Put,
   Query,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { SessionsService } from './sessions.service';
 import { CreateSessionDto } from './dto/create-session.dto';
 import { UpdateSessionDto } from './dto/update-session.dto';
@@ -27,6 +29,17 @@ export class SessionsController {
   @HttpCode(200)
   async connect(@Param('id') id: string) {
     return await this.sessions.connect(id);
+  }
+
+  /** Mulai koneksi tanpa menunggu QR; hasilnya dikirim sebagai event */
+  @Post(':id/open')
+  async open(
+    @Param('id') id: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.sessions.open(id);
+    res.status(result.status === 'connected' ? 200 : 202);
+    return result;
   }
 
   @Get(':id/qr')

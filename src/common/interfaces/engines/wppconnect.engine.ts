@@ -241,6 +241,14 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
     }
   }
 
+  protected hasPending(sessionId: string): boolean {
+    return this.pending.isActive(sessionId);
+  }
+
+  closeFailed(sessionId: string): Promise<void> {
+    return this.pending.closeFailed(sessionId);
+  }
+
   protected async openConnection(session: Session): Promise<SessionPayload> {
     const sessionId = session.id;
     const sessionName = session.name;
@@ -359,6 +367,7 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
 
           resolve('');
         } else {
+          pending.failed = true;
           // tanpa ini connect() menggantung; diabaikan kalau QR sudah terkirim
           reject(new Error('WPPConnect client tidak terhubung'));
         }

@@ -10,7 +10,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
-import { delay } from 'src/common/utils/general.util';
+import { delay, formatDateTime } from 'src/common/utils/general.util';
 import { Prisma, Session } from 'generated/prisma';
 import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
 import { UpdateSessionDto } from './dto/update-session.dto';
@@ -32,6 +32,12 @@ import {
 import { decrementQuota, incrementQuota } from 'src/common/utils/quota.util';
 import { signWsToken } from 'src/common/utils/ws-token.util';
 import { wabot } from 'src/common/events/wabot.events';
+import { SessionPayload } from 'src/common/types/wabot-event.types';
+import { WebhookService } from 'src/modules/webhook/webhook.service';
+import {
+  AbstractEngine,
+  SESSION_START_ERROR,
+} from 'src/common/interfaces/engines/abstract-engine';
 
 /**
  * SessionsService — lifecycle session untuk engine "baileys", "wwebjs",
@@ -51,6 +57,8 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
     parseInt(process.env.DELAY_RESTART || '10', 10) * 1000;
   private readonly maxStartupAttempts = 3;
   private stopped = false;
+  /** Session yang sedang dibuka lewat open() */
+  private readonly opening = new Set<string>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -58,6 +66,7 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
     private readonly engineRegistry: EngineManager,
     private readonly qrCache: QrCacheService,
     private readonly lease: SessionLeaseService,
+    private readonly webhook: WebhookService,
   ) {}
 
   onModuleInit() {
@@ -427,6 +436,85 @@ export class SessionsService implements OnModuleInit, OnModuleDestroy {
     } else {
       const engine = this.engineRegistry.get(session.engine ?? 'baileys');
       return engine.connect(session);
+    }
+  }
+
+  /**
+   * Mulai koneksi di latar belakang tanpa menunggu QR. Hasilnya dikirim lewat
+   * event session.
+   */
+  async open(session_id: string) {
+    const session = await this.prisma.session.findUnique({
+      where: { id: session_id },
+    });
+    if (!session) throw new NotFoundException('Session not found');
+    this.assertNotDeleting(session_id);
+
+    const reply = <T extends string>(status: T) => ({
+      session_id: session.id,
+      name: session.name,
+      status,
+    });
+    if (this.connectorRegistry.get(session_id)) return reply('connected');
+
+    const engineName = session.engine ?? 'baileys';
+    const engine = this.engineRegistry.get(engineName);
+    if (engineName === 'baileys') {
+      await this.lease.assertNotHeldElsewhere(session_id);
+    }
+
+    // Keadaan bisa berubah selama menunggu lease. Mulai dari sini tanpa await,
+    // supaya dua permintaan bersamaan tidak sama-sama membuka koneksi.
+    this.assertNotDeleting(session_id);
+    if (this.connectorRegistry.get(session_id)) return reply('connected');
+
+    if (!this.opening.has(session_id)) {
+      this.opening.add(session_id);
+      void this.openInBackground(session, engine).finally(() =>
+        this.opening.delete(session_id),
+      );
+    }
+    return reply('pending');
+  }
+
+  private assertNotDeleting(session_id: string): void {
+    if (this.connectorRegistry.isDeleting(session_id)) {
+      throw new ConflictException('Session sedang dihapus');
+    }
+  }
+
+  /**
+   * Tidak pernah melempar error. Kegagalan yang sudah dikirim engine sebagai
+   * session.error tidak melempar dari connect(), jadi event-nya tidak ganda.
+   */
+  private async openInBackground(
+    session: Session,
+    engine: AbstractEngine,
+  ): Promise<void> {
+    try {
+      await engine.closeFailed(session.id);
+      if (
+        this.connectorRegistry.isDeleting(session.id) ||
+        this.connectorRegistry.get(session.id) ||
+        engine.isAwaitingScan(session.id)
+      ) {
+        return;
+      }
+      await engine.connect(session);
+    } catch (err) {
+      this.logger.error(`Gagal membuka session [${session.name}]: ${err}`);
+
+      const payload: SessionPayload = {
+        session_id: session.id,
+        name: session.name,
+        engine: session.engine ?? 'baileys',
+        status: 'error',
+        message:
+          err instanceof ConflictException ? err.message : SESSION_START_ERROR,
+        timestamp: formatDateTime(new Date()),
+      };
+      wabot.emit('session.error', payload);
+      this.webhook.webhookServerAdmin('session.error', payload).catch(() => {});
     }
   }
 

@@ -1,12 +1,21 @@
 /** Koneksi yang sudah dibuka tetapi belum terdaftar di ConnectorRegistry */
 export class PendingConnection {
   stopped = false;
+  /** Gagal, tetapi tetap dilacak karena browsernya mungkin masih terbuka */
+  failed = false;
   /** Selesai saat koneksi dihentikan, supaya connect() tidak terus menunggu */
   readonly whenStopped: Promise<void>;
   private signal!: () => void;
 
-  constructor(private readonly close: () => Promise<unknown>) {
+  constructor(
+    private readonly close: () => Promise<unknown>,
+    private readonly isAlive: () => boolean,
+  ) {
     this.whenStopped = new Promise((resolve) => (this.signal = resolve));
+  }
+
+  get active(): boolean {
+    return !this.failed && this.isAlive();
   }
 
   async stop(): Promise<void> {
@@ -23,8 +32,12 @@ export class PendingConnection {
 export class PendingConnections {
   private readonly items = new Map<string, Set<PendingConnection>>();
 
-  add(sessionId: string, close: () => Promise<unknown>): PendingConnection {
-    const pending = new PendingConnection(close);
+  add(
+    sessionId: string,
+    close: () => Promise<unknown>,
+    isAlive: () => boolean = () => true,
+  ): PendingConnection {
+    const pending = new PendingConnection(close, isAlive);
     const current = this.items.get(sessionId) ?? new Set<PendingConnection>();
     this.items.set(sessionId, current.add(pending));
     return pending;
@@ -32,6 +45,20 @@ export class PendingConnections {
 
   has(sessionId: string): boolean {
     return this.items.has(sessionId);
+  }
+
+  /** Apakah ada koneksi yang masih menunggu scan QR atau login */
+  isActive(sessionId: string): boolean {
+    return [...(this.items.get(sessionId) ?? [])].some((p) => p.active);
+  }
+
+  /** Tutup koneksi yang gagal atau browsernya sudah mati */
+  async closeFailed(sessionId: string): Promise<void> {
+    const failed = [...(this.items.get(sessionId) ?? [])].filter(
+      (p) => !p.active,
+    );
+    failed.forEach((p) => this.remove(sessionId, p));
+    await Promise.allSettled(failed.map((p) => p.stop()));
   }
 
   remove(sessionId: string, pending: PendingConnection): void {

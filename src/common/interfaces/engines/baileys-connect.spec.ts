@@ -184,6 +184,21 @@ describe('BaileysEngine.connect', () => {
     expect(events).toEqual(['session.connected']);
   });
 
+  it('isAwaitingScan: true hanya selama QR tampil', async () => {
+    const pending = engine.connect(session);
+    const sock = await nextSocket(1);
+    expect(engine.isAwaitingScan('s1')).toBe(false);
+    sock.qr();
+    await pending;
+    expect(engine.isAwaitingScan('s1')).toBe(true);
+    sock.open();
+    await settle();
+    expect(engine.isAwaitingScan('s1')).toBe(false);
+    // terputus tetapi event close belum datang
+    sock.ws.isOpen = false;
+    expect(engine.isAwaitingScan('s1')).toBe(false);
+  });
+
   it('stop: logout dikirim selagi socket masih terbuka', async () => {
     const sock = await connectOpen();
     let openAtLogout = false;

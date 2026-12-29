@@ -272,6 +272,14 @@ export class BaileysEngine
     }
   }
 
+  protected hasPending(sessionId: string): boolean {
+    const handle = this.sockets.get(sessionId);
+    if (!handle) return false;
+    // sudah terdaftar = pernah tersambung, jadi bukan lagi menunggu
+    const registered = this.connectorRegistry.peek(sessionId)?.wabot;
+    return !registered || registered !== handle.sock;
+  }
+
   protected async openConnection(session: Session): Promise<SessionPayload> {
     if (this.connectorRegistry.isDeleting(session.id)) {
       this.logger.warn(`Skip connect() session ${session.id} sedang dihapus`);

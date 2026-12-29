@@ -401,6 +401,45 @@ async function main() {
       );
     });
 
+  const opening = (engine) =>
+    scenario(`open tanpa menunggu QR [${engine}]`, async (ok) => {
+      const { id, name } = await createSession(`open-${engine}`, engine);
+      const open = () => a.api('POST', `/sessions/${id}/open`);
+      const pending = (res) =>
+        res.status === 202 &&
+        JSON.stringify(res.data) ===
+          JSON.stringify({ session_id: id, name, status: 'pending' });
+      const qrCount = () => receiver.find(id, 'session.qr_generated').length;
+
+      const first = await Promise.all([open(), open()]);
+      ok('dua open bersamaan dibalas 202', first.every(pending), first);
+      ok('dibalas sebelum QR siap', qrCount() === 0);
+      ok('QR dikirim lewat webhook', await until(qrCount, 60_000));
+
+      const qr = () => a.api('GET', `/sessions/${id}/qr`);
+      const before = await qr();
+      const again = await open();
+      ok('open saat QR tampil dibalas 202', pending(again), again);
+      await sleep(5000);
+      const after = await qr();
+      ok(
+        'QR tidak diganti',
+        before.status === 200 &&
+          before.data.qrCodeUrl === after.data?.qrCodeUrl &&
+          qrCount() === 1,
+        `${before.status} ${after.status} qr=${qrCount()}`,
+      );
+      ok(
+        'tidak ada session.error',
+        receiver.find(id, 'session.error').length === 0,
+      );
+      if (engine === 'baileys') {
+        const other = await b.api('POST', `/sessions/${id}/open`);
+        ok('open lewat instance lain 409', other.status === 409, other);
+      }
+      await a.api('DELETE', `/sessions/${id}`);
+    });
+
   const reconnecting = () =>
     scenario('Reconnect Baileys dan dua instance', async (ok) => {
       const session = await createSession('reconnect', 'baileys');
@@ -569,6 +608,8 @@ async function main() {
     stale('baileys'),
     stale('wwebjs'),
   ]);
+  // terpisah, supaya browser yang dibuka bersamaan tidak terlalu banyak
+  await Promise.all(engines.map(opening));
 
   // terakhir dan sendirian, karena mematikan Redis untuk semua skenario
   if (engines.includes('baileys')) {
@@ -585,6 +626,9 @@ async function main() {
 
       const stopped = await a.api('DELETE', `/sessions/${id}`);
       ok('DELETE 200', stopped.status === 200, JSON.stringify(stopped));
+
+      const open = await a.api('POST', `/sessions/${id}/open`);
+      ok('open 503', open.status === 503, open);
 
       // koneksi yang masih hidup akan mengambil lagi lease tiap 10 detik
       redisServer = startRedis(redisPort);

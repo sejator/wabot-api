@@ -4,6 +4,9 @@ import { Prisma, Session } from 'generated/prisma';
 import { IEngine } from './engine.interface';
 import { SessionPayload } from 'src/common/types/wabot-event.types';
 
+/** Pesan `session.error` yang aman dibaca klien; penyebabnya hanya di log */
+export const SESSION_START_ERROR = 'Gagal memulai koneksi session';
+
 /**
  * AbstractEngine
  *
@@ -36,6 +39,23 @@ export abstract class AbstractEngine implements IEngine {
     });
     this.connecting.set(session.id, attempt);
     return attempt;
+  }
+
+  /**
+   * Apakah connect() sudah selesai tetapi session masih menunggu scan QR atau
+   * login. Memanggil connect() lagi akan mengganti QR yang sudah tampil.
+   */
+  isAwaitingScan(sessionId: string): boolean {
+    return !this.connecting.has(sessionId) && this.hasPending(sessionId);
+  }
+
+  /** Apakah ada koneksi yang sudah dibuka tetapi belum tersambung */
+  protected abstract hasPending(sessionId: string): boolean;
+
+  /** Tutup sisa koneksi yang gagal, supaya tidak menghalangi koneksi baru */
+  closeFailed(sessionId: string): Promise<void> {
+    void sessionId;
+    return Promise.resolve();
   }
 
   /**

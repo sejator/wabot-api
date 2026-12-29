@@ -11,6 +11,7 @@ import { CreateSessionDto } from './dto/create-session.dto';
 import { AuthStateDecryptionError } from 'src/common/utils/crypto.util';
 import { Connector } from 'src/common/types/session.type';
 import { wabot } from 'src/common/events/wabot.events';
+import { WebhookService } from 'src/modules/webhook/webhook.service';
 
 type AsyncFn = (...args: any[]) => Promise<any>;
 
@@ -30,7 +31,13 @@ describe('SessionsService', () => {
     $queryRaw: jest.fn<AsyncFn>(),
     $transaction: jest.fn<AsyncFn>(),
   };
-  const engine = { connect: jest.fn<AsyncFn>(), stop: jest.fn<AsyncFn>() };
+  const engine = {
+    connect: jest.fn<AsyncFn>(),
+    stop: jest.fn<AsyncFn>(),
+    closeFailed: jest.fn<AsyncFn>(),
+    isAwaitingScan: jest.fn<(id: string) => boolean>(),
+  };
+  const webhook = { webhookServerAdmin: jest.fn<AsyncFn>() };
   const lease = {
     acquire: jest.fn<AsyncFn>(),
     release: jest.fn<AsyncFn>(),
@@ -53,6 +60,7 @@ describe('SessionsService', () => {
         { provide: EngineManager, useValue: engines },
         { provide: QrCacheService, useValue: qrCache },
         { provide: SessionLeaseService, useValue: lease },
+        { provide: WebhookService, useValue: webhook },
       ],
     }).compile();
 
@@ -62,6 +70,154 @@ describe('SessionsService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  describe('open', () => {
+    const errors: unknown[] = [];
+    const onError = (payload: unknown) => void errors.push(payload);
+    const flush = () => new Promise((r) => setImmediate(r));
+    const connector = (connected: boolean) =>
+      registry.register({
+        sessionId: 's1',
+        isConnected: () => connected,
+      } as unknown as Connector);
+    const pendingReply = { session_id: 's1', name: 'satu', status: 'pending' };
+
+    beforeEach(() => {
+      errors.length = 0;
+      wabot.on('session.error', onError);
+      webhook.webhookServerAdmin.mockResolvedValue(undefined);
+      engine.closeFailed.mockResolvedValue(undefined);
+      prisma.session.findUnique.mockResolvedValue({
+        id: 's1',
+        name: 'satu',
+        engine: 'baileys',
+        auth_state: 'rahasia',
+        api_key: 'rahasia',
+      });
+    });
+    afterEach(() => wabot.off('session.error', onError));
+
+    it('membalas pending tanpa menunggu connect selesai', async () => {
+      engine.connect.mockReturnValue(new Promise(() => {}));
+      await expect(service.open('s1')).resolves.toEqual(pendingReply);
+      await flush();
+      expect(engine.connect).toHaveBeenCalledTimes(1);
+    });
+
+    it('dua open bersamaan hanya membuka satu koneksi', async () => {
+      engine.connect.mockReturnValue(new Promise(() => {}));
+      await expect(
+        Promise.all([service.open('s1'), service.open('s1')]),
+      ).resolves.toEqual([pendingReply, pendingReply]);
+      await flush();
+      expect(engine.connect).toHaveBeenCalledTimes(1);
+    });
+
+    it('QR sudah tampil: pending tanpa connect ulang', async () => {
+      engine.isAwaitingScan.mockReturnValue(true);
+      await expect(service.open('s1')).resolves.toEqual(pendingReply);
+      await flush();
+      expect(engine.connect).not.toHaveBeenCalled();
+    });
+
+    it('sudah tersambung: connected tanpa menyentuh engine', async () => {
+      connector(true);
+      await expect(service.open('s1')).resolves.toEqual({
+        ...pendingReply,
+        status: 'connected',
+      });
+      await flush();
+      expect(engine.connect).not.toHaveBeenCalled();
+    });
+
+    it('connector lama yang terputus bisa dibuka lagi', async () => {
+      connector(false);
+      await expect(service.open('s1')).resolves.toEqual(pendingReply);
+      await flush();
+      expect(engine.connect).toHaveBeenCalledTimes(1);
+    });
+
+    it('bisa dibuka lagi setelah percobaan sebelumnya gagal', async () => {
+      engine.connect.mockRejectedValueOnce(new Error('gagal'));
+      await service.open('s1');
+      await flush();
+      await service.open('s1');
+      await flush();
+      expect(engine.connect).toHaveBeenCalledTimes(2);
+      expect(errors).toHaveLength(1);
+    });
+
+    it('session tidak ada: 404', async () => {
+      prisma.session.findUnique.mockResolvedValue(null);
+      await expect(service.open('s1')).rejects.toMatchObject({ status: 404 });
+    });
+
+    it('sedang dihapus: 409, juga kalau baru dihapus selama cek lease', async () => {
+      registry.markDeleting('s1');
+      await expect(service.open('s1')).rejects.toMatchObject({ status: 409 });
+      registry.unmarkDeleting('s1');
+
+      lease.assertNotHeldElsewhere.mockImplementation(() => {
+        registry.markDeleting('s1');
+        return Promise.resolve();
+      });
+      await expect(service.open('s1')).rejects.toMatchObject({ status: 409 });
+      await flush();
+      expect(engine.connect).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [409, new ConflictException()],
+      [503, new ServiceUnavailableException()],
+    ])('lease gagal dicek: %i', async (status, error) => {
+      lease.assertNotHeldElsewhere.mockRejectedValue(error);
+      await expect(service.open('s1')).rejects.toMatchObject({ status });
+      await flush();
+      expect(engine.connect).not.toHaveBeenCalled();
+      expect(errors).toHaveLength(0);
+    });
+
+    it.each(['wwebjs', 'wppconnect'])(
+      '%s tidak memakai lease',
+      async (name) => {
+        prisma.session.findUnique.mockResolvedValue({
+          id: 's1',
+          name: 'satu',
+          engine: name,
+        });
+        await expect(service.open('s1')).resolves.toEqual(pendingReply);
+        expect(lease.assertNotHeldElsewhere).not.toHaveBeenCalled();
+      },
+    );
+
+    it('gagal di latar belakang: satu session.error tanpa detail internal', async () => {
+      engine.connect.mockRejectedValue(new Error('password db salah'));
+      await service.open('s1');
+      await flush();
+
+      expect(errors).toEqual([
+        {
+          session_id: 's1',
+          name: 'satu',
+          engine: 'baileys',
+          status: 'error',
+          message: 'Gagal memulai koneksi session',
+          timestamp: expect.any(String) as string,
+        },
+      ]);
+      expect(webhook.webhookServerAdmin.mock.calls).toEqual([
+        ['session.error', errors[0]],
+      ]);
+    });
+
+    it('kegagalan yang sudah dilaporkan engine tidak dikirim lagi', async () => {
+      engine.connect.mockResolvedValue({ status: 'error' });
+      await service.open('s1');
+      await flush();
+      expect(errors).toHaveLength(0);
+      expect(webhook.webhookServerAdmin).not.toHaveBeenCalled();
+    });
   });
 
   describe('status', () => {

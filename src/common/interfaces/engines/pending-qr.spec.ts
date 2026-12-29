@@ -1,5 +1,6 @@
 import { jest } from '@jest/globals';
 import { EventEmitter } from 'events';
+import { wabot } from 'src/common/events/wabot.events';
 import type { Session } from 'generated/prisma';
 import type { PrismaService } from 'src/prisma/prisma.service';
 import type { WebhookService } from 'src/modules/webhook/webhook.service';
@@ -17,7 +18,8 @@ class FakeWWebClient extends EventEmitter {
   static last: FakeWWebClient;
   pupBrowser = { isConnected: () => true };
   info = { platform: 'android' };
-  initialize = jest.fn<AsyncFn>().mockResolvedValue(undefined);
+  static nextInitialize: AsyncFn = () => Promise.resolve();
+  initialize = jest.fn<AsyncFn>(() => FakeWWebClient.nextInitialize());
   destroy = jest.fn<AsyncFn>().mockResolvedValue(undefined);
   logout = jest.fn<AsyncFn>().mockResolvedValue(undefined);
   getWWebVersion = () => Promise.resolve('2');
@@ -92,6 +94,44 @@ describe('stop saat menunggu QR', () => {
       expect(registry.has('s1')).toBe(false);
     });
 
+    it('isAwaitingScan: hanya setelah QR tampil dan browser masih hidup', async () => {
+      const engine = new WWebJSEngine(prisma, new ConnectorRegistry(), webhook);
+      const connecting = engine.connect(session);
+      await flush();
+      const client = FakeWWebClient.last;
+      expect(engine.isAwaitingScan('s1')).toBe(false);
+      client.emit('qr', 'kode');
+      await connecting;
+      expect(engine.isAwaitingScan('s1')).toBe(true);
+
+      client.pupBrowser.isConnected = () => false;
+      expect(engine.isAwaitingScan('s1')).toBe(false);
+      await engine.closeFailed('s1');
+      expect(client.destroy).toHaveBeenCalledTimes(1);
+    });
+
+    it('gagal init: satu session.error tanpa detail, sisa browser bisa ditutup', async () => {
+      const errors: { message?: string }[] = [];
+      const onError = (payload: { message?: string }) =>
+        void errors.push(payload);
+      wabot.on('session.error', onError);
+      const engine = new WWebJSEngine(prisma, new ConnectorRegistry(), webhook);
+      const original = FakeWWebClient.nextInitialize;
+      FakeWWebClient.nextInitialize = () =>
+        Promise.reject(new Error('C:/rahasia'));
+      const result = await engine.connect(session);
+      FakeWWebClient.nextInitialize = original;
+      wabot.off('session.error', onError);
+
+      expect(result.message).toContain('Initialization failed');
+      expect(errors.map((e) => e.message)).toEqual([
+        'Gagal memulai koneksi session',
+      ]);
+      expect(engine.isAwaitingScan('s1')).toBe(false);
+      await engine.closeFailed('s1');
+      expect(FakeWWebClient.last.destroy).toHaveBeenCalledTimes(1);
+    });
+
     it('sesudah ready: ditutup lewat connector, sekali saja', async () => {
       const registry = new ConnectorRegistry<any>();
       const engine = new WWebJSEngine(prisma, registry, webhook);
@@ -153,6 +193,7 @@ describe('stop saat menunggu QR', () => {
         status: 'qr_generated',
         qrCodeUrl: 'data:qr',
       });
+      expect(engine.isAwaitingScan('s1')).toBe(true);
 
       await engine.stop('s1');
       await flush();

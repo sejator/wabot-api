@@ -80,6 +80,29 @@ Untuk menerima event tanpa memulai koneksi ke WhatsApp, kirim:
 
 Gunakan `session.created` hanya untuk memulai koneksi atau scan QR.
 
+### Kegagalan membuka session
+
+Jika koneksi yang dimulai lewat `POST /sessions/:id/open` gagal, server mengirim
+satu `session.error` lewat WebSocket dan webhook:
+
+```json
+{
+  "event": "session.error",
+  "data": {
+    "session_id": "<uuid>",
+    "name": "<nama-session>",
+    "engine": "baileys",
+    "status": "error",
+    "message": "Gagal memulai koneksi session",
+    "timestamp": "2025-11-11 15:34:34"
+  }
+}
+```
+
+`message` tidak memuat detail internal; penyebabnya ada di log server. Untuk
+engine `wwebjs`, pesan yang sama juga dipakai saat `connect` atau `reconnect`
+gagal.
+
 ### Event pesan realtime
 
 Selain event session, klien juga menerima `message.incoming` (pesan masuk) dan
