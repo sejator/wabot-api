@@ -4,7 +4,7 @@ import { IEngine } from './engine.interface';
 import { Session } from 'generated/prisma';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { ConnectorRegistry } from './connector-registry.service';
-import { PendingConnections } from './pending-connections';
+import { PendingConnection, PendingConnections } from './pending-connections';
 import {
   SessionAttributes,
   WppConnectConnector,
@@ -53,6 +53,8 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
   readonly name = 'wppconnect';
 
   private readonly pending = new PendingConnections();
+  /** Koneksi yang sudah login, per session */
+  private readonly loggedIn = new Map<string, PendingConnection>();
 
   private readonly qrTimeout = 60 * 1000;
 
@@ -68,8 +70,26 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
   private async handleStateChange(
     state: WppStatusFind,
     session: Session,
+    connection: PendingConnection,
     client?: WppClient,
   ) {
+    // sudah login: QR tidak lagi relevan, jadi ini berarti koneksinya berakhir
+    if (client && this.loggedIn.get(session.id) === connection) {
+      if (state === 'browserClose') {
+        return this.handleDisconnected(session, connection, client, false);
+      }
+      if (
+        [
+          'disconnectedMobile',
+          'serverClose',
+          'autocloseCalled',
+          'qrReadError',
+        ].includes(state)
+      ) {
+        return this.handleDisconnected(session, connection, client, true);
+      }
+    }
+
     if (state === 'qrReadSuccess') {
       const payload = {
         session_id: session.id,
@@ -98,29 +118,6 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
         .catch(() => {});
     }
 
-    if (
-      ['disconnectedMobile', 'serverClose'].includes(state) &&
-      session.connected
-    ) {
-      this.connectorRegistry.unregister(session.id);
-      this.logger.warn(`Session logged out: ${session.id}`);
-
-      await this.updateSessionConnectedState(session.id, false);
-
-      const payload: SessionPayload = {
-        session_id: session.id,
-        name: session.name,
-        engine: session.engine || 'wppconnect',
-        status: 'disconnected',
-        timestamp: formatDateTime(new Date()),
-      };
-
-      wabot.emit('session.disconnected', payload);
-      this.webhook
-        .webhookServerAdmin('session.disconnected', payload)
-        .catch(() => {});
-    }
-
     if (['qrReadError', 'autocloseCalled', 'browserClose'].includes(state)) {
       const payload = {
         session_id: session.id,
@@ -135,6 +132,48 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
         .webhookServerAdmin('session.qr_timeout', payload)
         .catch(() => {});
     }
+  }
+
+  /**
+   * Koneksi yang sudah login berakhir. Browser ditutup sebelum event dikirim,
+   * karena folder auth-nya tidak bisa dipakai browser baru selama masih terbuka.
+   * Kalau hanya browser yang mati, status di DB dibiarkan supaya session
+   * disambungkan lagi saat startup.
+   */
+  private async handleDisconnected(
+    session: Session,
+    connection: PendingConnection,
+    client: WppClient,
+    loggedOut: boolean,
+  ): Promise<void> {
+    // status lain dari koneksi ini (mis. browserClose) tidak diproses lagi
+    connection.stopped = true;
+    this.loggedIn.delete(session.id);
+    this.connectorRegistry.unregister(session.id);
+    this.logger.warn(
+      `Session ${session.id} ${loggedOut ? 'logged out' : 'terputus, browser tertutup'}`,
+    );
+
+    if (loggedOut) {
+      await this.updateSessionConnectedState(session.id, false).catch((err) =>
+        this.logger.error(
+          `Gagal menyimpan status ${session.id}: ${stringifyError(err)}`,
+        ),
+      );
+      await client.close().catch(() => null);
+    }
+
+    const payload: SessionPayload = {
+      session_id: session.id,
+      name: session.name,
+      engine: session.engine || 'wppconnect',
+      status: 'disconnected',
+      timestamp: formatDateTime(new Date()),
+    };
+    wabot.emit('session.disconnected', payload);
+    this.webhook
+      .webhookServerAdmin('session.disconnected', payload)
+      .catch(() => {});
   }
 
   private async handleAckMessage(session: Session, ack: Ack) {
@@ -281,6 +320,7 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
             void this.handleStateChange(
               statusSession,
               session,
+              pending,
               client || undefined,
             );
           },
@@ -348,6 +388,7 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
 
           this.connectorRegistry.register(connector);
           this.pending.remove(sessionId, pending);
+          this.loggedIn.set(sessionId, pending);
           this.logger.log(
             `Session ${session.id} registered in connector registry.`,
           );
@@ -437,6 +478,11 @@ export class WppConnectEngine extends AbstractEngine implements IEngine {
         `Error menutup browser session ${sessionId}: ${stringifyError(err)}`,
       );
     }
+
+    // logout dan penutupan browser di bawah bukan disconnect yang tidak terduga
+    const connection = this.loggedIn.get(sessionId);
+    if (connection) connection.stopped = true;
+    this.loggedIn.delete(sessionId);
 
     if (connector) {
       try {

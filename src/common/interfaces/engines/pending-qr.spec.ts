@@ -33,11 +33,10 @@ class FakeWWebClient extends EventEmitter {
 /** stop() harus menutup browser yang masih menunggu scan QR */
 describe('stop saat menunggu QR', () => {
   const session = { id: 's1', name: 'toko', connected: false } as Session;
+  const update = jest.fn<AsyncFn>().mockResolvedValue({});
+  const findUnique = jest.fn<AsyncFn>().mockResolvedValue(null);
   const prisma = {
-    session: {
-      update: jest.fn<AsyncFn>().mockResolvedValue({}),
-      findUnique: jest.fn<AsyncFn>().mockResolvedValue(null),
-    },
+    session: { update, findUnique },
   } as unknown as PrismaService;
   const webhook = {
     webhookServerAdmin: jest.fn<AsyncFn>().mockResolvedValue(undefined),
@@ -232,6 +231,75 @@ describe('stop saat menunggu QR', () => {
       expect(registry.has('s1')).toBe(true);
       expect(client.onStateChange).toHaveBeenCalled();
       expect(client.close).not.toHaveBeenCalled();
+    });
+
+    describe('berakhir setelah login lewat QR', () => {
+      const events: string[] = [];
+      const names = ['session.disconnected', 'session.qr_timeout'] as const;
+      const listeners = names.map((name) => ({
+        name,
+        listener: () => void events.push(name),
+      }));
+      beforeEach(() => {
+        events.length = 0;
+        update.mockClear();
+        listeners.forEach((l) => wabot.on(l.name, l.listener));
+      });
+      afterEach(() => listeners.forEach((l) => wabot.off(l.name, l.listener)));
+
+      const loggedIn = async () => {
+        const context = setup();
+        context.client.close.mockResolvedValue(true);
+        const connecting = context.engine.connect(session);
+        await flush();
+        context.sendQr();
+        await connecting;
+        context.login();
+        await flush();
+        expect(context.registry.has('s1')).toBe(true);
+        update.mockClear();
+        const { statusFind } = create.mock.lastCall![0] as {
+          statusFind: (state: string) => void;
+        };
+        return { ...context, statusFind };
+      };
+
+      it('logout dari HP: tidak lagi tersambung dan browser ditutup', async () => {
+        const { client, registry, statusFind } = await loggedIn();
+        statusFind('disconnectedMobile');
+        statusFind('autocloseCalled');
+        statusFind('browserClose');
+        await flush();
+
+        expect(registry.has('s1')).toBe(false);
+        expect(client.close).toHaveBeenCalledTimes(1);
+        expect(update).toHaveBeenCalledTimes(1);
+        expect(events).toEqual(['session.disconnected']);
+      });
+
+      it('browser mati: terputus tanpa mengubah status di DB', async () => {
+        const { registry, statusFind } = await loggedIn();
+        statusFind('browserClose');
+        await flush();
+
+        expect(registry.has('s1')).toBe(false);
+        expect(update).not.toHaveBeenCalled();
+        expect(events).toEqual(['session.disconnected']);
+      });
+
+      it('stop: hanya satu session.disconnected', async () => {
+        const { client, engine, statusFind } = await loggedIn();
+        findUnique.mockResolvedValueOnce(session);
+        client.close.mockImplementation(() => {
+          statusFind('browserClose');
+          return Promise.resolve(true);
+        });
+        await engine.stop('s1');
+        statusFind('disconnectedMobile');
+        await flush();
+
+        expect(events).toEqual(['session.disconnected']);
+      });
     });
 
     it('login gagal: browser ditutup dan connect ditolak', async () => {
