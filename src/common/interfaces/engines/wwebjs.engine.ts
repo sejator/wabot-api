@@ -1,5 +1,5 @@
 import { Injectable, Inject, Optional } from '@nestjs/common';
-import { AbstractEngine } from './abstract-engine';
+import { AbstractEngine, SESSION_START_ERROR } from './abstract-engine';
 import { IEngine } from './engine.interface';
 import { Prisma, Session } from 'generated/prisma';
 import { PrismaService } from 'src/prisma/prisma.service';
@@ -272,6 +272,14 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
     }
   }
 
+  protected hasPending(sessionId: string): boolean {
+    return this.pending.isActive(sessionId);
+  }
+
+  closeFailed(sessionId: string): Promise<void> {
+    return this.pending.closeFailed(sessionId);
+  }
+
   protected async openConnection(session: Session): Promise<SessionPayload> {
     const sessionId = session.id;
     const sessionName = session.name;
@@ -290,11 +298,20 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
     });
 
     // dilacak sampai 'ready', supaya stop() bisa menutup browsernya
-    const pending = this.pending.add(sessionId, () => client.destroy());
+    const pending = this.pending.add(
+      sessionId,
+      () => client.destroy(),
+      () => !client.pupBrowser || client.pupBrowser.isConnected(),
+    );
 
     // Setup event listeners
     client.on('ready', () => {
-      void this.handleClientReady(session, client, pending);
+      this.handleClientReady(session, client, pending).catch((err) => {
+        pending.failed = true;
+        this.logger.error(
+          `Gagal mendaftarkan session ${sessionId}: ${stringifyError(err)}`,
+        );
+      });
     });
 
     client.on('disconnected', (reason) => {
@@ -496,6 +513,7 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
       if (pending.stopped) return stoppedPayload();
     } catch (err) {
       if (pending.stopped) return stoppedPayload();
+      pending.failed = true;
       // browser yang masih terbuka tetap dilacak agar bisa ditutup stop()
       if (!client.pupBrowser?.isConnected()) {
         this.pending.remove(sessionId, pending);
@@ -521,10 +539,7 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
           message: 'Initialization timed out (Puppeteer Timeout).',
         } as SessionPayload;
 
-        wabot.emit('session.error', payload);
-        this.webhook
-          .webhookServerAdmin('session.error', payload)
-          .catch(() => {});
+        this.publishStartError(payload);
 
         // Do not rethrow - return a payload to caller so server flow continues
         return payload;
@@ -541,8 +556,7 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
         message: `Initialization failed: ${errStr}`,
       } as SessionPayload;
 
-      wabot.emit('session.error', payload);
-      this.webhook.webhookServerAdmin('session.error', payload).catch(() => {});
+      this.publishStartError(payload);
 
       return payload;
     }
@@ -583,6 +597,13 @@ export class WWebJSEngine extends AbstractEngine implements IEngine {
       .catch(() => {});
 
     return payload;
+  }
+
+  /** Penyebab asli hanya untuk respons connect dan log, tidak dikirim di event */
+  private publishStartError(payload: SessionPayload): void {
+    const event = { ...payload, message: SESSION_START_ERROR };
+    wabot.emit('session.error', event);
+    this.webhook.webhookServerAdmin('session.error', event).catch(() => {});
   }
 
   async stop(sessionId: string) {

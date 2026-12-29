@@ -272,6 +272,215 @@
           ]
         },
         {
+          "name": "open",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/sessions/{{id}}/open",
+              "protocol": "http",
+              "host": [
+                "localhost"
+              ],
+              "port": "3000",
+              "path": [
+                "sessions",
+                "{{id}}",
+                "open"
+              ]
+            },
+            "description": "Memulai koneksi session ke WhatsApp di latar belakang dan langsung membalas tanpa menunggu QR. Respons _endpoint_ ini tidak pernah berisi QR.\n\nNilai `status` pada respons:\n\n- `pending` (202): koneksi dimulai, atau masih berjalan dari permintaan sebelumnya. Permintaan berulang tidak membuka koneksi kedua dan tidak mengganti QR yang sudah tampil.\n- `connected` (200): session sudah tersambung. Koneksinya tidak diganti.\n\nHasil koneksi dikirim sebagai event lewat WebSocket dan _webhook_:\n\n- `session.qr_generated`: QR siap dipindai, berisi `qrCodeUrl` dan `timeout` (detik). QR terakhir juga dapat diambil lewat `GET /sessions/:id/qr`.\n- `session.connected`: session tersambung.\n- `session.qr_timeout`: QR tidak dipindai sampai batas waktu. Panggil ulang _endpoint_ ini.\n- `session.disconnected`: session logout, dihentikan, atau digantikan koneksi lain.\n- `session.error`: koneksi gagal dimulai. Penyebabnya ada pada `message`.\n\nContoh _payload_ `session.error`:\n\n```json\n{\n  \"session_id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n  \"name\": \"XXX\",\n  \"engine\": \"baileys\",\n  \"status\": \"error\",\n  \"message\": \"Gagal memulai koneksi session\",\n  \"timestamp\": \"2025-11-11 15:34:34\"\n}\n```\n\nRespons error:\n\n- 404: session tidak ditemukan.\n- 409: session sedang dihapus atau dihentikan, atau dipegang instance lain (hanya engine `baileys`). Coba lagi setelah beberapa detik.\n- 503: Redis tidak tersedia sehingga kepemilikan session tidak dapat diperiksa (hanya engine `baileys`).\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key. API key session tidak dapat dipakai.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key. |\n| `id` | path | string (UUID) | ya | ID session. |"
+          },
+          "response": [
+            {
+              "name": "202 Koneksi dimulai",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/sessions/{{id}}/open",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "sessions",
+                    "{{id}}",
+                    "open"
+                  ]
+                }
+              },
+              "status": "Accepted",
+              "code": 202,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": true,\n    \"code\": 202,\n    \"data\": {\n        \"session_id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"status\": \"pending\"\n    }\n}"
+            },
+            {
+              "name": "200 Sudah tersambung",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/sessions/{{id}}/open",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "sessions",
+                    "{{id}}",
+                    "open"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": true,\n    \"code\": 200,\n    \"data\": {\n        \"session_id\": \"41fd06bb-e8f0-439c-85f5-916d492e1b86\",\n        \"name\": \"XXX\",\n        \"status\": \"connected\"\n    }\n}"
+            },
+            {
+              "name": "404 Session tidak ditemukan",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/sessions/{{id}}/open",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "sessions",
+                    "{{id}}",
+                    "open"
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 404,\n    \"message\": \"Session not found\"\n}"
+            },
+            {
+              "name": "409 Session sedang dihapus",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/sessions/{{id}}/open",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "sessions",
+                    "{{id}}",
+                    "open"
+                  ]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 409,\n    \"message\": \"Session sedang dihapus\"\n}"
+            },
+            {
+              "name": "409 Session dipegang instance lain",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/sessions/{{id}}/open",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "sessions",
+                    "{{id}}",
+                    "open"
+                  ]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 409,\n    \"message\": \"Session sedang dipegang instance lain\"\n}"
+            },
+            {
+              "name": "503 Redis tidak tersedia",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/sessions/{{id}}/open",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "sessions",
+                    "{{id}}",
+                    "open"
+                  ]
+                }
+              },
+              "status": "Service Unavailable",
+              "code": 503,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n    \"success\": false,\n    \"code\": 503,\n    \"message\": \"Layanan sedang tidak tersedia, coba lagi nanti\"\n}"
+            }
+          ]
+        },
+        {
           "name": "qr",
           "request": {
             "method": "GET",
@@ -289,7 +498,7 @@
                 "qr"
               ]
             },
-            "description": "Mengambil QR terakhir yang dibuat untuk session. Panggil _endpoint_ connect terlebih dahulu.\n\n`timeout` adalah sisa masa berlaku QR dalam detik. Selama session menyambung ulang dan belum ada QR, respons berupa 404. Respons 400 berarti session sudah tersambung.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key. API key session tidak dapat dipakai.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key. |\n| `id` | path | string (UUID) | ya | ID session. |"
+            "description": "Mengambil QR terakhir yang dibuat untuk session. Panggil _endpoint_ open atau connect terlebih dahulu, karena _endpoint_ ini tidak membuka session.\n\n`timeout` adalah sisa masa berlaku QR dalam detik. Selama session menyambung ulang dan belum ada QR, respons berupa 404. Respons 400 berarti session sudah tersambung.\n\n**Autentikasi:** header `X-Api-Key`, berisi admin key. API key session tidak dapat dipakai.\n\n| Parameter | Lokasi | Tipe | Wajib | Keterangan |\n| --- | --- | --- | --- | --- |\n| `X-Api-Key` | header | string | ya | Admin key. |\n| `id` | path | string (UUID) | ya | ID session. |"
           },
           "response": [
             {

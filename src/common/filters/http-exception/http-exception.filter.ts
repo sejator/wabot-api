@@ -6,6 +6,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { Response } from 'express';
+import { PublicServiceUnavailableException } from 'src/common/exceptions/public-service-unavailable.exception';
 import { FileLoggerService } from 'src/common/logger/file-logger/file-logger.service';
 
 type ErrorResponse = string | Record<string, any>;
@@ -48,7 +49,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
     this.logger.error(errorMessage);
 
     const clientMessage =
-      status >= 500 ? 'Internal server error' : errorMessage;
+      status >= 500 && !(exception instanceof PublicServiceUnavailableException)
+        ? 'Internal server error'
+        : errorMessage;
 
     response.status(status).setHeader('X-Powered-By', 'SendNotif').json({
       success: false,

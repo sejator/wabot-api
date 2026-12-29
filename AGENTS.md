@@ -140,7 +140,8 @@ sebagai anotasi return type di semua implementasi engine.
 - Semua error ditangkap oleh
   [`HttpExceptionFilter`](src/common/filters/http-exception/http-exception.filter.ts) →
   `{ success: false, code, message }`, pesan untuk status ≥500 disamarkan jadi
-  "Internal server error" (detail asli tetap dicatat ke log). Gunakan exception
+  "Internal server error" (detail asli tetap dicatat ke log), kecuali
+  `PublicServiceUnavailableException` yang pesannya aman untuk klien. Gunakan exception
   class NestJS bawaan (`BadRequestException`, `NotFoundException`,
   `InternalServerErrorException`, dll), jangan `throw` string atau object mentah.
 - Controller tetap **tipis** — validasi lewat DTO (`class-validator`), business logic
